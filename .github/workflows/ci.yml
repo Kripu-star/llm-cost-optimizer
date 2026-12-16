@@ -1,0 +1,25 @@
+name: CI
+
+# The brief requires lint, type-check and tests on every push to main.
+# Pull requests run the same checks so a broken branch is caught before merge.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # npm ci installs exactly what package-lock.json says, so CI matches local.
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
