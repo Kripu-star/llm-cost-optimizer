@@ -19,10 +19,20 @@ describe("workload persistence", () => {
     expect(loadWorkload(storage)).toEqual(lines);
   });
 
-  it("returns null for corrupt JSON or data that fails the schema", () => {
+  it("restores unfinished lines too, so one incomplete line doesn't wipe the others", () => {
+    const storage = memoryStorage();
+    // No model chosen yet and an empty requests box (stored as 0): not ready to calculate, but must survive a reload.
+    const lines = [line({ id: "a" }), line({ id: "b", modelId: "", requestsPerMonth: 0, cachedPrefixShare: 1.5 })];
+    saveWorkload(storage, lines);
+    expect(loadWorkload(storage)).toEqual(lines);
+  });
+
+  it("returns null for corrupt JSON or data that isn't shaped like a workload", () => {
     expect(loadWorkload(memoryStorage({ [STORAGE_KEY]: "{not json" }))).toBeNull();
-    const badShare = JSON.stringify([line({ cachedPrefixShare: 5 })]);
-    expect(loadWorkload(memoryStorage({ [STORAGE_KEY]: badShare }))).toBeNull();
+    const wrongType = JSON.stringify([{ ...line(), requestsPerMonth: "lots" }]);
+    expect(loadWorkload(memoryStorage({ [STORAGE_KEY]: wrongType }))).toBeNull();
+    const unknownTask = JSON.stringify([{ ...line(), taskType: "poetry" }]);
+    expect(loadWorkload(memoryStorage({ [STORAGE_KEY]: unknownTask }))).toBeNull();
     expect(loadWorkload(memoryStorage())).toBeNull();
   });
 });
