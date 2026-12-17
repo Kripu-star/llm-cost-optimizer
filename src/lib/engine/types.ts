@@ -87,6 +87,21 @@ export interface WorkloadLine {
   cachedPrefixShare: number;
   /** Share of requests that can wait up to 24h, 0..1. */
   batchableShare: number;
+  /** User already caches the prefix: price the baseline with caching, so it isn't claimed as a saving. */
+  alreadyCaching: boolean;
+  /** User already sends the batchable share through a batch API. */
+  alreadyBatching: boolean;
+}
+
+/**
+ * Assumptions the engine needs but the user's workload doesn't contain.
+ * Shown on the results page with their reason, and editable by the user.
+ */
+export interface Assumptions {
+  /** Share of requests (0..1) that are "easy" enough to route to a small model. */
+  routingEasyShare: number;
+  /** Share of cached-prefix reads (0..1) that hit a warm cache; the rest pay the cache-write price. */
+  cacheHitRate: number;
 }
 
 /** Savings the engine attributes to each step, USD per month. */
