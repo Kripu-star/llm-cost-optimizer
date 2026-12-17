@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { MODELS } from "@/lib/catalog/models";
+import { QUALITY_LABELS, TASK_LABELS } from "@/lib/engine/labels";
+import { PROVIDERS, QUALITY_REQUIREMENTS, TASK_TYPES, type WorkloadLine } from "@/lib/engine/types";
+import { LIMITS, workloadLineSchema } from "@/lib/workload/schema";
+import { loadWorkload, saveWorkload } from "@/lib/workload/storage";
+
+const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  google: "Google (Gemini)",
+  mistral: "Mistral",
+  deepseek: "DeepSeek",
+  open_weight: "Open-weight (hosted)",
+};
+
+/** A fresh line. The id is passed in: random ids may only be made in event handlers, never during render. */
+function newLine(id: string): WorkloadLine {
+  return {
+    id,
+    label: "",
+    modelId: MODELS[0]?.id ?? "",
+    requestsPerMonth: 10_000,
+    avgInputTokens: 1_000,
+    avgOutputTokens: 300,
+    taskType: "chat",
+    quality: "good_enough",
+    cachedPrefixShare: 0,
+    batchableShare: 0,
+    alreadyCaching: false,
+    alreadyBatching: false,
+  };
+}
+
+export function WorkloadForm() {
+  // Fixed id for the first line, so server and browser render the same HTML.
+  const [lines, setLines] = useState<WorkloadLine[]>(() => [newLine("line-1")]);
+  const [restored, setRestored] = useState(false);
+
+  // localStorage only exists in the browser, so read it after the first render.
+  useEffect(() => {
+    const saved = loadWorkload(window.localStorage);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time sync from an external store (localStorage) on mount
+    if (saved) setLines(saved);
+    setRestored(true);
+  }, []);
+
+  // Save on every change, but only after restoring, so defaults never overwrite saved data.
+  useEffect(() => {
+    if (restored) saveWorkload(window.localStorage, lines);
+  }, [lines, restored]);
+
+  function update(id: string, patch: Partial<WorkloadLine>) {
+    setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  }
+
+  return (
+    <form className="flex flex-col gap-6" onSubmit={(e) => e.preventDefault()} noValidate>
+      {MODELS.length === 0 && (
+        <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Model prices are still being verified against official pricing pages, so the model list is empty for now.
+        </p>
+      )}
+
+      {lines.map((line, index) => (
+        <LineEditor
+          key={line.id}
+          line={line}
+          index={index}
+          canRemove={lines.length > 1}
+          onChange={(patch) => update(line.id, patch)}
+          onRemove={() => setLines((prev) => prev.filter((l) => l.id !== line.id))}
+        />
+      ))}
+
+      <button
+        type="button"
+        disabled={lines.length >= LIMITS.maxLines}
+        onClick={() => setLines((prev) => [...prev, newLine(crypto.randomUUID())])}
+        className="self-start rounded-md border border-zinc-400 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
+      >
+        + Add another workload
+      </button>
+    </form>
+  );
+}
+
+interface LineEditorProps {
+  line: WorkloadLine;
+  index: number;
+  canRemove: boolean;
+  onChange: (patch: Partial<WorkloadLine>) => void;
+  onRemove: () => void;
+}
+
+function LineEditor({ line, index, canRemove, onChange, onRemove }: LineEditorProps) {
+  // Validate on every render; errors are keyed by field name.
+  const result = workloadLineSchema.safeParse(line);
+  const errors: Partial<Record<keyof WorkloadLine, string>> = {};
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      const field = issue.path[0] as keyof WorkloadLine;
+      errors[field] ??= issue.message;
+    }
+  }
+  const fieldId = (name: string) => `${line.id}-${name}`;
+
+  return (
+    <fieldset className="grid gap-4 rounded-lg border border-zinc-300 p-4 sm:grid-cols-2 dark:border-zinc-700">
+      <legend className="px-1 text-sm font-semibold">Workload {index + 1}</legend>
+
+      <TextField id={fieldId("label")} label="Name (optional)" placeholder="e.g. support bot"
+        value={line.label} maxLength={LIMITS.maxLabelLength} onChange={(v) => onChange({ label: v })} />
+
+      <div className="flex flex-col gap-1">
+        <label htmlFor={fieldId("model")} className="text-sm font-medium">Current model</label>
+        <select id={fieldId("model")} value={line.modelId} disabled={MODELS.length === 0}
+          aria-invalid={errors.modelId ? true : undefined}
+          aria-describedby={errors.modelId ? fieldId("model-error") : undefined}
+          onChange={(e) => onChange({ modelId: e.target.value })}
+          className="rounded-md border border-zinc-400 bg-transparent px-3 py-2">
+          {PROVIDERS.map((p) => {
+            const models = MODELS.filter((m) => m.provider === p);
+            if (models.length === 0) return null;
+            return (
+              <optgroup key={p} label={PROVIDER_LABELS[p]}>
+                {models.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
+              </optgroup>
+            );
+          })}
+        </select>
+        <FieldError id={fieldId("model-error")} message={errors.modelId} />
+      </div>
+
+      <NumberField id={fieldId("requests")} label="Requests per month" value={line.requestsPerMonth}
+        error={errors.requestsPerMonth} onChange={(v) => onChange({ requestsPerMonth: v })} />
+      <NumberField id={fieldId("input")} label="Avg input tokens per request" value={line.avgInputTokens}
+        error={errors.avgInputTokens} onChange={(v) => onChange({ avgInputTokens: v })} />
+      <NumberField id={fieldId("output")} label="Avg output tokens per request" value={line.avgOutputTokens}
+        error={errors.avgOutputTokens} onChange={(v) => onChange({ avgOutputTokens: v })} />
+
+      <SelectField id={fieldId("task")} label="Task type" value={line.taskType}
+        options={TASK_TYPES.map((t) => [t, TASK_LABELS[t]])}
+        onChange={(v) => onChange({ taskType: v as WorkloadLine["taskType"] })} />
+      <SelectField id={fieldId("quality")} label="Quality requirement" value={line.quality}
+        options={QUALITY_REQUIREMENTS.map((q) => [q, QUALITY_LABELS[q]])}
+        onChange={(v) => onChange({ quality: v as WorkloadLine["quality"] })} />
+
+      <PercentField id={fieldId("prefix")} label="Repeated prefix (% of input)"
+        hint="System prompt or shared context sent with every request"
+        value={line.cachedPrefixShare} error={errors.cachedPrefixShare}
+        onChange={(v) => onChange({ cachedPrefixShare: v })} />
+      <PercentField id={fieldId("batch")} label="Can wait up to 24h (% of requests)"
+        hint="e.g. nightly jobs, back-fills"
+        value={line.batchableShare} error={errors.batchableShare}
+        onChange={(v) => onChange({ batchableShare: v })} />
+
+      <CheckboxField id={fieldId("already-cache")} label="Already using prompt caching"
+        checked={line.alreadyCaching} onChange={(v) => onChange({ alreadyCaching: v })} />
+      <CheckboxField id={fieldId("already-batch")} label="Already using a batch API"
+        checked={line.alreadyBatching} onChange={(v) => onChange({ alreadyBatching: v })} />
+
+      {canRemove && (
+        <button type="button" onClick={onRemove}
+          className="justify-self-start text-sm text-red-700 underline dark:text-red-400 sm:col-span-2">
+          Remove workload {index + 1}
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
+// ---------- Small field components: label, input and error wired together for screen readers ----------
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return <p id={id} className="text-sm text-red-700 dark:text-red-400">{message}</p>;
+}
+
+function TextField(props: { id: string; label: string; value: string; placeholder?: string; maxLength?: number; onChange: (v: string) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      <input id={props.id} type="text" value={props.value} placeholder={props.placeholder} maxLength={props.maxLength}
+        onChange={(e) => props.onChange(e.target.value)}
+        className="rounded-md border border-zinc-400 bg-transparent px-3 py-2" />
+    </div>
+  );
+}
+
+function NumberField(props: { id: string; label: string; value: number; error?: string; onChange: (v: number) => void }) {
+  const errorId = `${props.id}-error`;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      <input id={props.id} type="number" inputMode="numeric" min={1} step={1}
+        // An empty box is stored as 0, which the schema rejects with "At least 1".
+        value={Number.isNaN(props.value) ? "" : props.value}
+        onChange={(e) => props.onChange(e.target.value === "" ? 0 : Number(e.target.value))}
+        aria-invalid={props.error ? true : undefined}
+        aria-describedby={props.error ? errorId : undefined}
+        className="rounded-md border border-zinc-400 bg-transparent px-3 py-2" />
+      <FieldError id={errorId} message={props.error} />
+    </div>
+  );
+}
+
+/** Shows 0–100 to the user, stores 0–1 for the engine. */
+function PercentField(props: { id: string; label: string; hint: string; value: number; error?: string; onChange: (v: number) => void }) {
+  const hintId = `${props.id}-hint`;
+  const errorId = `${props.id}-error`;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      <input id={props.id} type="number" inputMode="decimal" min={0} max={100} step={1}
+        value={Math.round(props.value * 1000) / 10}
+        onChange={(e) => props.onChange(e.target.value === "" ? 0 : Number(e.target.value) / 100)}
+        aria-invalid={props.error ? true : undefined}
+        aria-describedby={props.error ? `${hintId} ${errorId}` : hintId}
+        className="rounded-md border border-zinc-400 bg-transparent px-3 py-2" />
+      <p id={hintId} className="text-xs text-zinc-600 dark:text-zinc-400">{props.hint}</p>
+      <FieldError id={errorId} message={props.error} />
+    </div>
+  );
+}
+
+function SelectField(props: { id: string; label: string; value: string; options: Array<[string, string]>; onChange: (v: string) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      <select id={props.id} value={props.value} onChange={(e) => props.onChange(e.target.value)}
+        className="rounded-md border border-zinc-400 bg-transparent px-3 py-2">
+        {props.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function CheckboxField(props: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <input id={props.id} type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)}
+        className="h-4 w-4" />
+      <label htmlFor={props.id} className="text-sm">{props.label}</label>
+    </div>
+  );
+}
