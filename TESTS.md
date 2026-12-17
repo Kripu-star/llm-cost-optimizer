@@ -32,7 +32,8 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/catalog/integrity.test.ts | prices are positive finite numbers | No zero/negative/NaN prices |
 | tests/catalog/integrity.test.ts | every tiered model exists in the price catalog, for all six task types | No tier placement without a price |
 | tests/workload/storage.test.ts | restores exactly what was saved | Form state survives reloads |
-| tests/workload/storage.test.ts | returns null for corrupt JSON or data that fails the schema | Bad saved state falls back to defaults |
+| tests/workload/storage.test.ts | restores unfinished lines too, so one incomplete line doesn't wipe the others | Drafts survive reloads (regression test for a bug found by hand) |
+| tests/workload/storage.test.ts | returns null for corrupt JSON or data that isn't shaped like a workload | Bad saved state falls back to defaults |
 
 ## LLM output validation
 
