@@ -120,7 +120,7 @@ function LineEditor({ line, index, canRemove, onChange, onRemove }: LineEditorPr
           aria-invalid={errors.modelId ? true : undefined}
           aria-describedby={errors.modelId ? fieldId("model-error") : undefined}
           onChange={(e) => onChange({ modelId: e.target.value })}
-          className="rounded-md border border-zinc-400 bg-transparent px-3 py-2">
+          className="rounded-md border border-zinc-400 bg-background text-foreground px-3 py-2">
           {PROVIDERS.map((p) => {
             const models = MODELS.filter((m) => m.provider === p);
             if (models.length === 0) return null;
@@ -185,7 +185,7 @@ function TextField(props: { id: string; label: string; value: string; placeholde
       <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
       <input id={props.id} type="text" value={props.value} placeholder={props.placeholder} maxLength={props.maxLength}
         onChange={(e) => props.onChange(e.target.value)}
-        className="rounded-md border border-zinc-400 bg-transparent px-3 py-2" />
+        className="rounded-md border border-zinc-400 bg-background text-foreground px-3 py-2" />
     </div>
   );
 }
@@ -201,7 +201,7 @@ function NumberField(props: { id: string; label: string; value: number; error?: 
         onChange={(e) => props.onChange(e.target.value === "" ? 0 : Number(e.target.value))}
         aria-invalid={props.error ? true : undefined}
         aria-describedby={props.error ? errorId : undefined}
-        className="rounded-md border border-zinc-400 bg-transparent px-3 py-2" />
+        className="rounded-md border border-zinc-400 bg-background text-foreground px-3 py-2" />
       <FieldError id={errorId} message={props.error} />
     </div>
   );
@@ -219,7 +219,7 @@ function PercentField(props: { id: string; label: string; hint: string; value: n
         onChange={(e) => props.onChange(e.target.value === "" ? 0 : Number(e.target.value) / 100)}
         aria-invalid={props.error ? true : undefined}
         aria-describedby={props.error ? `${hintId} ${errorId}` : hintId}
-        className="rounded-md border border-zinc-400 bg-transparent px-3 py-2" />
+        className="rounded-md border border-zinc-400 bg-background text-foreground px-3 py-2" />
       <p id={hintId} className="text-xs text-zinc-600 dark:text-zinc-400">{props.hint}</p>
       <FieldError id={errorId} message={props.error} />
     </div>
@@ -231,7 +231,7 @@ function SelectField(props: { id: string; label: string; value: string; options:
     <div className="flex flex-col gap-1">
       <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
       <select id={props.id} value={props.value} onChange={(e) => props.onChange(e.target.value)}
-        className="rounded-md border border-zinc-400 bg-transparent px-3 py-2">
+        className="rounded-md border border-zinc-400 bg-background text-foreground px-3 py-2">
         {props.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </div>
