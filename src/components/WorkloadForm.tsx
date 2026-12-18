@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { MODELS } from "@/lib/catalog/models";
 import { QUALITY_LABELS, TASK_LABELS } from "@/lib/engine/labels";
 import { PROVIDERS, QUALITY_REQUIREMENTS, TASK_TYPES, type WorkloadLine } from "@/lib/engine/types";
+import type { IntakeLineMeta } from "@/lib/intake/parse";
 import { LIMITS, workloadLineSchema } from "@/lib/workload/schema";
 import { loadWorkload, saveWorkload } from "@/lib/workload/storage";
+import { IntakeBox } from "./IntakeBox";
 
 const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = {
   openai: "OpenAI",
@@ -38,6 +40,10 @@ export function WorkloadForm() {
   // Fixed id for the first line, so server and browser render the same HTML.
   const [lines, setLines] = useState<WorkloadLine[]>(() => [newLine("line-1")]);
   const [restored, setRestored] = useState(false);
+  // Which fields the AI estimated, per line. Kept in memory only: a reload means the user has seen them.
+  const [meta, setMeta] = useState<Record<string, IntakeLineMeta>>({});
+  // Lines from before the AI filled the form, so the user can undo it.
+  const [undo, setUndo] = useState<WorkloadLine[] | null>(null);
 
   // localStorage only exists in the browser, so read it after the first render.
   useEffect(() => {
@@ -54,36 +60,78 @@ export function WorkloadForm() {
 
   function update(id: string, patch: Partial<WorkloadLine>) {
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+    // Editing a field counts as reviewing it, so it's no longer an "AI guess".
+    setMeta((prev) => {
+      const m = prev[id];
+      if (!m) return prev;
+      return { ...prev, [id]: { ...m, inferred: m.inferred.filter((f) => !(f in patch)) } };
+    });
+  }
+
+  function applyIntake(extracted: WorkloadLine[], extractedMeta: Record<string, IntakeLineMeta>) {
+    setUndo(lines);
+    setLines(extracted);
+    setMeta(extractedMeta);
+  }
+
+  function undoIntake() {
+    if (undo) setLines(undo);
+    setUndo(null);
+    setMeta({});
   }
 
   return (
-    <form className="flex flex-col gap-6" onSubmit={(e) => e.preventDefault()} noValidate>
-      {MODELS.length === 0 && (
-        <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          Model prices are still being verified against official pricing pages, so the model list is empty for now.
-        </p>
+    <div className="flex flex-col gap-6">
+      <IntakeBox onExtracted={applyIntake} />
+
+      {undo && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
+          <p>
+            Filled in {lines.length} workload{lines.length === 1 ? "" : "s"} from your description. Check every field
+            marked <GuessBadge /> before calculating.
+          </p>
+          <button type="button" onClick={undoIntake} className="font-medium underline">
+            Undo
+          </button>
+        </div>
       )}
 
-      {lines.map((line, index) => (
-        <LineEditor
-          key={line.id}
-          line={line}
-          index={index}
-          canRemove={lines.length > 1}
-          onChange={(patch) => update(line.id, patch)}
-          onRemove={() => setLines((prev) => prev.filter((l) => l.id !== line.id))}
-        />
-      ))}
+      <form className="flex flex-col gap-6" onSubmit={(e) => e.preventDefault()} noValidate>
+        {MODELS.length === 0 && (
+          <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            Model prices are still being verified against official pricing pages, so the model list is empty for now.
+          </p>
+        )}
 
-      <button
-        type="button"
-        disabled={lines.length >= LIMITS.maxLines}
-        onClick={() => setLines((prev) => [...prev, newLine(crypto.randomUUID())])}
-        className="self-start rounded-md border border-zinc-400 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
-      >
-        + Add another workload
-      </button>
-    </form>
+        {lines.map((line, index) => (
+          <LineEditor
+            key={line.id}
+            line={line}
+            index={index}
+            canRemove={lines.length > 1}
+            meta={meta[line.id]}
+            onChange={(patch) => update(line.id, patch)}
+            onRemove={() => setLines((prev) => prev.filter((l) => l.id !== line.id))}
+          />
+        ))}
+
+        <button
+          type="button"
+          disabled={lines.length >= LIMITS.maxLines}
+          onClick={() => setLines((prev) => [...prev, newLine(crypto.randomUUID())])}
+          className="self-start rounded-md border border-zinc-400 px-4 py-2 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
+        >
+          + Add another workload
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** Marks a value the AI estimated rather than read from the description. */
+function GuessBadge() {
+  return (
+    <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">AI guess</span>
   );
 }
 
@@ -91,11 +139,14 @@ interface LineEditorProps {
   line: WorkloadLine;
   index: number;
   canRemove: boolean;
+  meta?: IntakeLineMeta;
   onChange: (patch: Partial<WorkloadLine>) => void;
   onRemove: () => void;
 }
 
-function LineEditor({ line, index, canRemove, onChange, onRemove }: LineEditorProps) {
+function LineEditor({ line, index, canRemove, meta, onChange, onRemove }: LineEditorProps) {
+  const guessed: readonly string[] = meta?.inferred ?? [];
+  const guess = (field: keyof WorkloadLine) => guessed.includes(field);
   // Validate on every render; errors are keyed by field name.
   const result = workloadLineSchema.safeParse(line);
   const errors: Partial<Record<keyof WorkloadLine, string>> = {};
@@ -115,7 +166,9 @@ function LineEditor({ line, index, canRemove, onChange, onRemove }: LineEditorPr
         value={line.label} maxLength={LIMITS.maxLabelLength} onChange={(v) => onChange({ label: v })} />
 
       <div className="flex flex-col gap-1">
-        <label htmlFor={fieldId("model")} className="text-sm font-medium">Current model</label>
+        <label htmlFor={fieldId("model")} className="text-sm font-medium">
+          Current model{guess("modelId") && <GuessBadge />}
+        </label>
         <select id={fieldId("model")} value={line.modelId} disabled={MODELS.length === 0}
           aria-invalid={errors.modelId ? true : undefined}
           aria-describedby={errors.modelId ? fieldId("model-error") : undefined}
@@ -131,35 +184,38 @@ function LineEditor({ line, index, canRemove, onChange, onRemove }: LineEditorPr
             );
           })}
         </select>
+        {meta?.mentionedModel && !line.modelId && (
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">You mentioned &ldquo;{meta.mentionedModel}&rdquo;: pick the closest match.</p>
+        )}
         <FieldError id={fieldId("model-error")} message={errors.modelId} />
       </div>
 
-      <NumberField id={fieldId("requests")} label="Requests per month" value={line.requestsPerMonth}
+      <NumberField id={fieldId("requests")} label="Requests per month" guess={guess("requestsPerMonth")} value={line.requestsPerMonth}
         error={errors.requestsPerMonth} onChange={(v) => onChange({ requestsPerMonth: v })} />
-      <NumberField id={fieldId("input")} label="Avg input tokens per request" value={line.avgInputTokens}
+      <NumberField id={fieldId("input")} label="Avg input tokens per request" guess={guess("avgInputTokens")} value={line.avgInputTokens}
         error={errors.avgInputTokens} onChange={(v) => onChange({ avgInputTokens: v })} />
-      <NumberField id={fieldId("output")} label="Avg output tokens per request" value={line.avgOutputTokens}
+      <NumberField id={fieldId("output")} label="Avg output tokens per request" guess={guess("avgOutputTokens")} value={line.avgOutputTokens}
         error={errors.avgOutputTokens} onChange={(v) => onChange({ avgOutputTokens: v })} />
 
-      <SelectField id={fieldId("task")} label="Task type" value={line.taskType}
+      <SelectField id={fieldId("task")} label="Task type" guess={guess("taskType")} value={line.taskType}
         options={TASK_TYPES.map((t) => [t, TASK_LABELS[t]])}
         onChange={(v) => onChange({ taskType: v as WorkloadLine["taskType"] })} />
-      <SelectField id={fieldId("quality")} label="Quality requirement" value={line.quality}
+      <SelectField id={fieldId("quality")} label="Quality requirement" guess={guess("quality")} value={line.quality}
         options={QUALITY_REQUIREMENTS.map((q) => [q, QUALITY_LABELS[q]])}
         onChange={(v) => onChange({ quality: v as WorkloadLine["quality"] })} />
 
-      <PercentField id={fieldId("prefix")} label="Repeated prefix (% of input)"
+      <PercentField id={fieldId("prefix")} label="Repeated prefix (% of input)" guess={guess("cachedPrefixShare")}
         hint="System prompt or shared context sent with every request"
         value={line.cachedPrefixShare} error={errors.cachedPrefixShare}
         onChange={(v) => onChange({ cachedPrefixShare: v })} />
-      <PercentField id={fieldId("batch")} label="Can wait up to 24h (% of requests)"
+      <PercentField id={fieldId("batch")} label="Can wait up to 24h (% of requests)" guess={guess("batchableShare")}
         hint="e.g. nightly jobs, back-fills"
         value={line.batchableShare} error={errors.batchableShare}
         onChange={(v) => onChange({ batchableShare: v })} />
 
-      <CheckboxField id={fieldId("already-cache")} label="Already using prompt caching"
+      <CheckboxField id={fieldId("already-cache")} label="Already using prompt caching" guess={guess("alreadyCaching")}
         checked={line.alreadyCaching} onChange={(v) => onChange({ alreadyCaching: v })} />
-      <CheckboxField id={fieldId("already-batch")} label="Already using a batch API"
+      <CheckboxField id={fieldId("already-batch")} label="Already using a batch API" guess={guess("alreadyBatching")}
         checked={line.alreadyBatching} onChange={(v) => onChange({ alreadyBatching: v })} />
 
       {canRemove && (
@@ -179,10 +235,10 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   return <p id={id} className="text-sm text-red-700 dark:text-red-400">{message}</p>;
 }
 
-function TextField(props: { id: string; label: string; value: string; placeholder?: string; maxLength?: number; onChange: (v: string) => void }) {
+function TextField(props: { id: string; label: string; guess?: boolean; value: string; placeholder?: string; maxLength?: number; onChange: (v: string) => void }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}{props.guess && <GuessBadge />}</label>
       <input id={props.id} type="text" value={props.value} placeholder={props.placeholder} maxLength={props.maxLength}
         onChange={(e) => props.onChange(e.target.value)}
         className="rounded-md border border-zinc-400 bg-background text-foreground px-3 py-2" />
@@ -190,11 +246,11 @@ function TextField(props: { id: string; label: string; value: string; placeholde
   );
 }
 
-function NumberField(props: { id: string; label: string; value: number; error?: string; onChange: (v: number) => void }) {
+function NumberField(props: { id: string; label: string; guess?: boolean; value: number; error?: string; onChange: (v: number) => void }) {
   const errorId = `${props.id}-error`;
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}{props.guess && <GuessBadge />}</label>
       <input id={props.id} type="number" inputMode="numeric" min={1} step={1}
         // An empty box is stored as 0, which the schema rejects with "At least 1".
         value={Number.isNaN(props.value) ? "" : props.value}
@@ -208,12 +264,12 @@ function NumberField(props: { id: string; label: string; value: number; error?: 
 }
 
 /** Shows 0–100 to the user, stores 0–1 for the engine. */
-function PercentField(props: { id: string; label: string; hint: string; value: number; error?: string; onChange: (v: number) => void }) {
+function PercentField(props: { id: string; label: string; guess?: boolean; hint: string; value: number; error?: string; onChange: (v: number) => void }) {
   const hintId = `${props.id}-hint`;
   const errorId = `${props.id}-error`;
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}{props.guess && <GuessBadge />}</label>
       <input id={props.id} type="number" inputMode="decimal" min={0} max={100} step={1}
         value={Math.round(props.value * 1000) / 10}
         onChange={(e) => props.onChange(e.target.value === "" ? 0 : Number(e.target.value) / 100)}
@@ -226,10 +282,10 @@ function PercentField(props: { id: string; label: string; hint: string; value: n
   );
 }
 
-function SelectField(props: { id: string; label: string; value: string; options: Array<[string, string]>; onChange: (v: string) => void }) {
+function SelectField(props: { id: string; label: string; guess?: boolean; value: string; options: Array<[string, string]>; onChange: (v: string) => void }) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={props.id} className="text-sm font-medium">{props.label}</label>
+      <label htmlFor={props.id} className="text-sm font-medium">{props.label}{props.guess && <GuessBadge />}</label>
       <select id={props.id} value={props.value} onChange={(e) => props.onChange(e.target.value)}
         className="rounded-md border border-zinc-400 bg-background text-foreground px-3 py-2">
         {props.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -238,12 +294,12 @@ function SelectField(props: { id: string; label: string; value: string; options:
   );
 }
 
-function CheckboxField(props: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void }) {
+function CheckboxField(props: { id: string; label: string; guess?: boolean; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="flex items-center gap-2">
       <input id={props.id} type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)}
         className="h-4 w-4" />
-      <label htmlFor={props.id} className="text-sm">{props.label}</label>
+      <label htmlFor={props.id} className="text-sm">{props.label}{props.guess && <GuessBadge />}</label>
     </div>
   );
 }
