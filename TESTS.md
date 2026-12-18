@@ -37,4 +37,26 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 
 ## LLM output validation
 
-_Added on Day 3 with the intake feature (at least 2 tests)._
+| File | Test | What it covers |
+|---|---|---|
+| tests/intake/parse.test.ts | accepts valid output and turns it into workload lines with inferred markers | Happy path, using the brief's example workload |
+| tests/intake/parse.test.ts | rejects output that is not JSON | Model replies with prose instead of JSON |
+| tests/intake/parse.test.ts | rejects output that breaks the schema: out-of-range share, wrong enum, missing field, no lines | Schema validation in code, not trusting the provider |
+| tests/intake/parse.test.ts | clears a model id that isn't in the price catalog, so the user has to choose | Made-up model ids never reach the engine |
+| tests/intake/parse.test.ts | stops the description from closing its tag to pose as instructions | Prompt-injection wrapping |
+| tests/intake/gemini.test.ts | extracts the output text and token usage from a completed interaction | Response parsing; key in header not URL; `store: false` |
+| tests/intake/gemini.test.ts | reports rate limiting, HTTP errors and cut-off answers as failures, keeping usage when given | Every failure leads to the manual-form fallback |
+| tests/intake/gemini.test.ts | turns a timeout into a failure instead of hanging | Timeout handling |
+
+## Abuse protection and cost bounds
+
+| File | Test | What it covers |
+|---|---|---|
+| tests/guards/guards.test.ts | rejects text that is too short, too long, or not text, and trims what it accepts | Input length limit |
+| tests/guards/guards.test.ts | bounds input tokens by UTF-8 bytes, not characters | Worst-case token estimate without a tokenizer |
+| tests/guards/guards.test.ts | reserves a worst case that is never below the actual cost of a capped call | Spend-cap reservation is safe |
+| tests/guards/guards.test.ts | takes the first x-forwarded-for entry and never exposes the raw IP in the hash | Per-IP key for rate limiting; IP privacy |
+| tests/guards/guards.test.ts | turns the AI intake off when a price or the cap is missing, instead of guessing | Fails closed on missing config |
+| tests/guards/guards.test.ts | never allows a daily cap above the brief's $5 | Cap clamped in code |
+
+The rate-limit and spend-cap SQL functions (`supabase/migrations/`) were tested by hand against a local Postgres 16: the cap refuses a reservation that would exceed it and allows one exactly at it, the rate limit blocks the call over the limit, and the public `anon` role can't call either function.
