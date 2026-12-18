@@ -68,7 +68,7 @@ export function IntakeBox({ onExtracted }: IntakeBoxProps) {
         disabled={tooShort || status.kind === "loading"}
         className="self-start rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
       >
-        {status.kind === "loading" ? "Reading your description…" : "Fill the form for me"}
+        {status.kind === "loading" ? "Reading your description (can take up to a minute)…" : "Fill the form for me"}
       </button>
       {status.kind === "error" && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">

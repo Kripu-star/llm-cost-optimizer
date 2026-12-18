@@ -9,8 +9,12 @@ export const INTAKE_LIMITS = {
   maxChars: 2000,
   /** Output cap sent to the model. 10 lines of JSON fit comfortably. */
   maxOutputTokens: 3000,
-  /** Give up on the LLM after this long and fall back to the manual form. */
-  timeoutMs: 15_000,
+  /**
+   * Give up on the LLM after this long and fall back to the manual form.
+   * 15 s was too short: with thinking on, gemini-4-hydrogen timed out on the
+   * brief's two-workload example. Must stay below the route's maxDuration.
+   */
+  timeoutMs: 45_000,
 } as const;
 
 /** Per-IP fixed windows. Every rule must pass. */

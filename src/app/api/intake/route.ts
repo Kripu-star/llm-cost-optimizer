@@ -13,6 +13,13 @@ import { buildSystemInstruction, wrapDescription } from "@/lib/intake/prompt";
 import { intakeJsonSchema } from "@/lib/intake/schema";
 
 /**
+ * Platform limit for this route, in seconds. Must be a literal number (read at
+ * build time) and longer than INTAKE_LIMITS.timeoutMs, so our own timeout and
+ * fallback message fire before the platform kills the request.
+ */
+export const maxDuration = 60;
+
+/**
  * POST /api/intake  { description: string }
  *
  * Every failure returns { fallback: true, message } so the page can show the
@@ -50,6 +57,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // 5. One LLM call, no retries.
+  const startedAt = Date.now();
   const result = await callGemini({
     apiKey: config.apiKey,
     model: config.model,
@@ -65,8 +73,9 @@ export async function POST(request: Request): Promise<Response> {
   const usage = result.usage;
   await settleSpend(client, day, estimate, usage ? actualCostUsd(usage, config.prices) : estimate);
 
+  const ms = Date.now() - startedAt;
   if (!result.ok) {
-    console.error("intake LLM call failed", { kind: result.kind, status: result.status, detail: result.detail });
+    console.error("intake LLM call failed", { ms, kind: result.kind, status: result.status, detail: result.detail });
     const message =
       result.kind === "timeout"
         ? "The AI assistant took too long. Please fill in the form below."
@@ -81,5 +90,7 @@ export async function POST(request: Request): Promise<Response> {
     return fallback(502, "The AI assistant's answer didn't pass our checks. Please fill in the form below.");
   }
 
+  // Timing and token counts (no user text) to tune the timeout and check the cost estimate.
+  console.info("intake ok", { ms, usage: result.usage, lines: parsed.lines.length });
   return Response.json({ fallback: false, lines: parsed.lines, meta: parsed.meta });
 }
