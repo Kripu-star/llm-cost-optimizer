@@ -42,6 +42,7 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/intake/parse.test.ts | accepts valid output and turns it into workload lines with inferred markers | Happy path, using the brief's example workload |
 | tests/intake/parse.test.ts | rejects output that is not JSON | Model replies with prose instead of JSON |
 | tests/intake/parse.test.ts | rejects output that breaks the schema: out-of-range share, wrong enum, missing field, no lines | Schema validation in code, not trusting the provider |
+| tests/intake/parse.test.ts | reports text that isn't a workload (e.g. a song) instead of filling the form | Regression test for a bug found by hand: a song produced a made-up workload |
 | tests/intake/parse.test.ts | clears a model id that isn't in the price catalog, so the user has to choose | Made-up model ids never reach the engine |
 | tests/intake/parse.test.ts | stops the description from closing its tag to pose as instructions | Prompt-injection wrapping |
 | tests/intake/gemini.test.ts | extracts the output text and token usage from a completed interaction | Response parsing; key in header not URL; `store: false` |
