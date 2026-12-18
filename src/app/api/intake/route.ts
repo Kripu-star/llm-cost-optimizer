@@ -66,7 +66,7 @@ export async function POST(request: Request): Promise<Response> {
   await settleSpend(client, day, estimate, usage ? actualCostUsd(usage, config.prices) : estimate);
 
   if (!result.ok) {
-    console.error("intake LLM call failed", { kind: result.kind, status: result.status });
+    console.error("intake LLM call failed", { kind: result.kind, status: result.status, detail: result.detail });
     const message =
       result.kind === "timeout"
         ? "The AI assistant took too long. Please fill in the form below."

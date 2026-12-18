@@ -27,6 +27,8 @@ export type GeminiResult =
       ok: false;
       kind: "timeout" | "network" | "rate_limited" | "http_error" | "bad_response" | "incomplete";
       status?: number;
+      /** Provider's own error text, for server logs only (never sent to the browser). */
+      detail?: string;
       /** Present when the provider still reported usage (e.g. an incomplete answer), so we can bill it. */
       usage?: LlmUsage;
     };
@@ -77,8 +79,12 @@ export async function callGemini(req: GeminiRequest): Promise<GeminiResult> {
     return { ok: false, kind: timedOut ? "timeout" : "network" };
   }
 
-  if (res.status === 429) return { ok: false, kind: "rate_limited", status: 429 };
-  if (!res.ok) return { ok: false, kind: "http_error", status: res.status };
+  if (!res.ok) {
+    // Error body per the docs: { "error": { "code": "...", "message": "..." } }
+    const body = await res.json().catch(() => null);
+    const detail = body?.error ? `${body.error.code ?? ""}: ${body.error.message ?? ""}`.slice(0, 500) : undefined;
+    return { ok: false, kind: res.status === 429 ? "rate_limited" : "http_error", status: res.status, detail };
+  }
 
   const parsed = responseSchema.safeParse(await res.json().catch(() => null));
   if (!parsed.success) return { ok: false, kind: "bad_response", status: res.status };

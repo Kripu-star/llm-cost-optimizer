@@ -38,8 +38,8 @@ describe("Gemini client", () => {
     mockFetch(async () => new Response("{}", { status: 429 }));
     expect(await callGemini(req)).toMatchObject({ ok: false, kind: "rate_limited" });
 
-    mockFetch(async () => new Response("{}", { status: 400 }));
-    expect(await callGemini(req)).toMatchObject({ ok: false, kind: "http_error", status: 400 });
+    mockFetch(async () => Response.json({ error: { code: "invalid_request", message: "bad field" } }, { status: 400 }));
+    expect(await callGemini(req)).toMatchObject({ ok: false, kind: "http_error", status: 400, detail: "invalid_request: bad field" });
 
     mockFetch(async () => Response.json({ ...completed('{"lines":'), status: "incomplete" }));
     expect(await callGemini(req)).toMatchObject({ ok: false, kind: "incomplete", usage: { outputTokens: 23 } });
