@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { STORAGE_KEY, loadWorkload, saveWorkload } from "@/lib/workload/storage";
+import {
+  META_STORAGE_KEY,
+  STORAGE_KEY,
+  loadIntakeMeta,
+  loadWorkload,
+  saveIntakeMeta,
+  saveWorkload,
+} from "@/lib/workload/storage";
 import { line } from "../engine/fixtures";
 
 /** Minimal in-memory stand-in for window.localStorage. */
@@ -34,5 +41,24 @@ describe("workload persistence", () => {
     const unknownTask = JSON.stringify([{ ...line(), taskType: "poetry" }]);
     expect(loadWorkload(memoryStorage({ [STORAGE_KEY]: unknownTask }))).toBeNull();
     expect(loadWorkload(memoryStorage())).toBeNull();
+  });
+});
+
+describe("AI-guess label persistence", () => {
+  it("restores labels for lines that still exist and drops labels of deleted lines", () => {
+    const storage = memoryStorage();
+    saveIntakeMeta(storage, {
+      a: { inferred: ["avgInputTokens", "quality"], mentionedModel: "GPT-4-class" },
+      gone: { inferred: ["requestsPerMonth"], mentionedModel: null },
+    });
+    expect(loadIntakeMeta(storage, new Set(["a", "b"]))).toEqual({
+      a: { inferred: ["avgInputTokens", "quality"], mentionedModel: "GPT-4-class" },
+    });
+  });
+
+  it("ignores corrupt or wrongly shaped saved labels", () => {
+    expect(loadIntakeMeta(memoryStorage({ [META_STORAGE_KEY]: "{oops" }), new Set(["a"]))).toEqual({});
+    const badField = JSON.stringify({ a: { inferred: ["notAField"], mentionedModel: null } });
+    expect(loadIntakeMeta(memoryStorage({ [META_STORAGE_KEY]: badField }), new Set(["a"]))).toEqual({});
   });
 });

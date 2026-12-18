@@ -1,4 +1,7 @@
+import { z } from "zod";
 import type { WorkloadLine } from "@/lib/engine/types";
+import type { IntakeLineMeta } from "@/lib/intake/parse";
+import { INFERABLE_FIELDS } from "@/lib/intake/schema";
 import { draftWorkloadSchema } from "./schema";
 
 /** Bump the version if the line shape changes, so old saved data is ignored, not misread. */
@@ -22,4 +25,37 @@ export function loadWorkload(storage: Pick<Storage, "getItem">): WorkloadLine[] 
 
 export function saveWorkload(storage: Pick<Storage, "setItem">, lines: readonly WorkloadLine[]): void {
   storage.setItem(STORAGE_KEY, JSON.stringify(lines));
+}
+
+// ---------- "AI guess" labels ----------
+
+/** Which fields the AI estimated, per line id. Saved separately so the workload format stays unchanged. */
+export const META_STORAGE_KEY = "intakeMeta:v1";
+
+const metaSchema = z.record(
+  z.string(),
+  z.object({ inferred: z.array(z.enum(INFERABLE_FIELDS)), mentionedModel: z.string().nullable() }),
+);
+
+/**
+ * Read saved labels, keeping only lines that still exist. Labels must survive
+ * a reload: until the user edits a field, an estimated value must stay marked.
+ */
+export function loadIntakeMeta(
+  storage: Pick<Storage, "getItem">,
+  lineIds: ReadonlySet<string>,
+): Record<string, IntakeLineMeta> {
+  const raw = storage.getItem(META_STORAGE_KEY);
+  if (raw === null) return {};
+  try {
+    const parsed = metaSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return {};
+    return Object.fromEntries(Object.entries(parsed.data).filter(([id]) => lineIds.has(id)));
+  } catch {
+    return {};
+  }
+}
+
+export function saveIntakeMeta(storage: Pick<Storage, "setItem">, meta: Record<string, IntakeLineMeta>): void {
+  storage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
 }
