@@ -9,6 +9,7 @@ const ids = (i: number) => `line-${i + 1}`;
 /** A response shaped like the brief's example: a support bot plus a nightly tagging job. */
 function validOutput() {
   return {
+    isWorkloadDescription: true,
     lines: [
       {
         label: "support bot", mentionedModel: "GPT-4-class", modelId: "big",
@@ -57,9 +58,20 @@ describe("LLM output validation", () => {
 
     const missing: Record<string, unknown> = { ...validOutput().lines[0] };
     delete missing.requestsPerMonth;
-    expect(parseIntakeOutput(JSON.stringify({ lines: [missing] }), known, ids)).toMatchObject({ ok: false, reason: "schema" });
+    expect(
+      parseIntakeOutput(JSON.stringify({ isWorkloadDescription: true, lines: [missing] }), known, ids),
+    ).toMatchObject({ ok: false, reason: "schema" });
 
-    expect(parseIntakeOutput(JSON.stringify({ lines: [] }), known, ids)).toMatchObject({ ok: false, reason: "schema" });
+    // Claims to be a workload but gives no lines.
+    expect(
+      parseIntakeOutput(JSON.stringify({ isWorkloadDescription: true, lines: [] }), known, ids),
+    ).toMatchObject({ ok: false, reason: "schema" });
+  });
+
+  it("reports text that isn't a workload (e.g. a song) instead of filling the form", () => {
+    // Regression test: before isWorkloadDescription existed, a song produced a made-up "general task" line.
+    const r = parseIntakeOutput(JSON.stringify({ isWorkloadDescription: false, lines: [] }), known, ids);
+    expect(r).toMatchObject({ ok: false, reason: "not_a_workload" });
   });
 
   it("clears a model id that isn't in the price catalog, so the user has to choose", () => {

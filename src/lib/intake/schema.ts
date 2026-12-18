@@ -53,9 +53,23 @@ export const intakeLineSchema = z.object({
     .describe("Every field you estimated because the description did not state it."),
 });
 
-export const intakeResponseSchema = z.object({
-  lines: z.array(intakeLineSchema).min(1).max(LIMITS.maxLines),
-});
+/**
+ * isWorkloadDescription comes FIRST so the model decides it before writing
+ * any lines. Without it the model had no valid way to say "this is not a
+ * workload": with at least one line required, a song still produced a made-up
+ * "general task" line. Lines may now be empty, but only when it says false.
+ */
+export const intakeResponseSchema = z
+  .object({
+    isWorkloadDescription: z
+      .boolean()
+      .describe("false if the text is not about using LLM APIs (a song, a story, gibberish, an unrelated question)."),
+    lines: z.array(intakeLineSchema).max(LIMITS.maxLines).describe("Empty when isWorkloadDescription is false."),
+  })
+  .refine((r) => !r.isWorkloadDescription || r.lines.length > 0, {
+    message: "A workload description must produce at least one line",
+    path: ["lines"],
+  });
 export type IntakeResponse = z.infer<typeof intakeResponseSchema>;
 
 /**

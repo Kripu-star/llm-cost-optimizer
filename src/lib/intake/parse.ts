@@ -10,7 +10,7 @@ export interface IntakeLineMeta {
 
 export type IntakeParseResult =
   | { ok: true; lines: WorkloadLine[]; meta: Record<string, IntakeLineMeta> }
-  | { ok: false; reason: "invalid_json" | "schema"; detail: string };
+  | { ok: false; reason: "invalid_json" | "schema" | "not_a_workload"; detail: string };
 
 /**
  * Turn the LLM's raw text into workload lines, or say exactly why not.
@@ -37,6 +37,10 @@ export function parseIntakeOutput(
   if (!parsed.success) {
     const first = parsed.error.issues[0];
     return { ok: false, reason: "schema", detail: `${first.path.join(".")}: ${first.message}` };
+  }
+
+  if (!parsed.data.isWorkloadDescription) {
+    return { ok: false, reason: "not_a_workload", detail: "Model judged the text not to describe an LLM workload." };
   }
 
   const lines: WorkloadLine[] = [];

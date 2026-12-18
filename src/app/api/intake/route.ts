@@ -87,6 +87,10 @@ export async function POST(request: Request): Promise<Response> {
 
   // 7. Validate against the schema in code; the provider may not enforce every rule.
   const parsed = parseIntakeOutput(result.text, new Set(MODELS.map((m) => m.id)), () => crypto.randomUUID());
+  if (!parsed.ok && parsed.reason === "not_a_workload") {
+    // Not an error: the model correctly refused to invent a workload. Leave the form untouched.
+    return fallback(422, "That doesn't look like a description of an LLM workload. Try describing what you use LLM APIs for, how often, and which models, or fill in the form below.");
+  }
   if (!parsed.ok) {
     console.error("intake output failed validation", { reason: parsed.reason, detail: parsed.detail });
     return fallback(502, "The AI assistant's answer didn't pass our checks. Please fill in the form below.");
