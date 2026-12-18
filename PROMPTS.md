@@ -3,7 +3,7 @@
 The only LLM call in the app is the plain-English intake (`POST /api/intake`). It turns a description into workload lines; it never calculates costs or recommends models. That is all deterministic code in `src/lib/engine`.
 
 - **Model:** `gemini-4-hydrogen`, via Google's Interactions API (`src/lib/intake/gemini.ts`)
-- **Settings:** `thinking_level: "minimal"`, `max_output_tokens: 3000`, `store: false`, 15 s timeout, no retries
+- **Settings:** `thinking_level: "low"`, `max_output_tokens: 3000`, `store: false`, 15 s timeout, no retries
 - **Code:** prompt in `src/lib/intake/prompt.ts`, schema in `src/lib/intake/schema.ts`, validation in `src/lib/intake/parse.ts`
 
 ## Intake system prompt
@@ -192,8 +192,10 @@ Generated from the Zod schema with `z.toJSONSchema` and sent as `response_format
 - **`mentionedModel` plus `modelId`.** The model must pick an id from our catalog or return null; anything not in the catalog is cleared in code. The user's own words ("GPT-4-class") are kept so the form can show them next to the model picker.
 - **Explicit rules for the hard cases.** Converting "200k tickets a night" to a monthly number, when to mark quality as frontier, what counts as batchable.
 - **Prompt-injection defence.** The description is data inside tags, the prompt says to ignore instructions inside them, and the output can only be JSON matching the schema, which is validated before use.
-- **Minimal thinking, capped output.** Keeps each call's cost and latency small and predictable, which is what makes the daily spend cap meaningful.
+- **Low thinking, capped output.** Keeps each call's cost and latency small and predictable, which is what makes the daily spend cap meaningful.
 
 ## What I tried that didn't work
 
-_To write from real testing: inputs that broke the prompt, what the model returned, and what changed. RETRO question 3 asks for one example._
+- **`thinking_level: "minimal"`** was rejected by `gemini-4-hydrogen` with `400 invalid_request: Thinking level THINKING_LEVEL_MINIMAL is not supported for this model`. Switched to `"low"`, the lowest level it accepts.
+
+_More to add from real testing: inputs that broke the prompt, what the model returned, and what changed. RETRO question 3 asks for one example._

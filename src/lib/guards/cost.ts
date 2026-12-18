@@ -31,7 +31,7 @@ export function maxInputTokens(text: string): number {
 /**
  * Worst-case cost of one call, reserved against the daily cap BEFORE calling.
  * Output is capped by maxOutputTokens; thinking tokens are assumed to be at
- * most the same amount again (we ask for minimal thinking). The real cost
+ * most the same amount again (we ask for low thinking). The real cost
  * from the provider's usage report replaces this estimate after the call.
  */
 export function worstCaseCostUsd(promptText: string, maxOutputTokens: number, prices: LlmPrices): number {
