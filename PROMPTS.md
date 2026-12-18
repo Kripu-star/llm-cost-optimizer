@@ -2,8 +2,8 @@
 
 The only LLM call in the app is the plain-English intake (`POST /api/intake`). It turns a description into workload lines; it never calculates costs or recommends models. That is all deterministic code in `src/lib/engine`.
 
-- **Model:** `gemini-4-hydrogen`, via Google's Interactions API (`src/lib/intake/gemini.ts`)
-- **Settings:** `thinking_level: "low"`, `max_output_tokens: 3000`, `store: false`, 15 s timeout, no retries
+- **Model:** `gemini-3.5-flash-lite` (free tier), via Google's Interactions API (`src/lib/intake/gemini.ts`)
+- **Settings:** `thinking_level: "minimal"`, `max_output_tokens: 3000`, `store: false`, 20 s timeout, no retries
 - **Code:** prompt in `src/lib/intake/prompt.ts`, schema in `src/lib/intake/schema.ts`, validation in `src/lib/intake/parse.ts`
 
 ## Intake system prompt
@@ -192,10 +192,21 @@ Generated from the Zod schema with `z.toJSONSchema` and sent as `response_format
 - **`mentionedModel` plus `modelId`.** The model must pick an id from our catalog or return null; anything not in the catalog is cleared in code. The user's own words ("GPT-4-class") are kept so the form can show them next to the model picker.
 - **Explicit rules for the hard cases.** Converting "200k tickets a night" to a monthly number, when to mark quality as frontier, what counts as batchable.
 - **Prompt-injection defence.** The description is data inside tags, the prompt says to ignore instructions inside them, and the output can only be JSON matching the schema, which is validated before use.
-- **Low thinking, capped output.** Keeps each call's cost and latency small and predictable, which is what makes the daily spend cap meaningful.
+- **Minimal thinking, capped output.** Keeps each call's cost and latency small and predictable, which is what makes the daily spend cap meaningful.
 
 ## What I tried that didn't work
 
-- **`thinking_level: "minimal"`** was rejected by `gemini-4-hydrogen` with `400 invalid_request: Thinking level THINKING_LEVEL_MINIMAL is not supported for this model`. Switched to `"low"`, the lowest level it accepts.
+- **`gemini-4-hydrogen` as the intake model.** First it rejected `thinking_level: "minimal"` (`400 invalid_request: Thinking level THINKING_LEVEL_MINIMAL is not supported for this model`). With `"low"` it timed out at 15 s, then at 45 s. Timing requests directly, outside the app, showed the model was overloaded on the free tier: one request got `503 service_unavailable: ... experiencing high demand`, and a two-token "ok" took 50 s. Our full intake request had no answer after 2 minutes.
+- **Choosing a replacement by measurement.** The same full intake request on lighter models, on the brief's example:
+
+  | Model | Time | Result |
+  |---|---|---|
+  | gemini-4-hydrogen | no answer in 120 s | overloaded |
+  | gemini-3.5-flash-lite | 2.4 s | correct: 2 lines, 40,000 and 6,000,000 requests/month, nightly job batchable |
+  | gemini-3.1-flash-lite | 2.4 s | correct |
+  | gemini-3.8-flash | 7.2 s | correct |
+  | gemini-2.5-flash-lite | — | 404, no longer offered to new users |
+
+  Picked `gemini-3.5-flash-lite`: fast, not a preview, and accepts minimal thinking. Extraction needs no reasoning, so a small model is the right tool.
 
 _More to add from real testing: inputs that broke the prompt, what the model returned, and what changed. RETRO question 3 asks for one example._
