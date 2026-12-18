@@ -6,7 +6,8 @@ import { QUALITY_LABELS, TASK_LABELS } from "@/lib/engine/labels";
 import { PROVIDERS, QUALITY_REQUIREMENTS, TASK_TYPES, type WorkloadLine } from "@/lib/engine/types";
 import type { IntakeLineMeta } from "@/lib/intake/parse";
 import { LIMITS, workloadLineSchema } from "@/lib/workload/schema";
-import { loadWorkload, saveWorkload } from "@/lib/workload/storage";
+import { mergeExtracted, newLine } from "@/lib/workload/merge";
+import { loadIntakeMeta, loadWorkload, saveIntakeMeta, saveWorkload } from "@/lib/workload/storage";
 import { IntakeBox } from "./IntakeBox";
 
 const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = {
@@ -18,45 +19,41 @@ const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = {
   open_weight: "Open-weight (hosted)",
 };
 
-/** A fresh line. The id is passed in: random ids may only be made in event handlers, never during render. */
-function newLine(id: string): WorkloadLine {
-  return {
-    id,
-    label: "",
-    modelId: MODELS[0]?.id ?? "",
-    requestsPerMonth: 10_000,
-    avgInputTokens: 1_000,
-    avgOutputTokens: 300,
-    taskType: "chat",
-    quality: "good_enough",
-    cachedPrefixShare: 0,
-    batchableShare: 0,
-    alreadyCaching: false,
-    alreadyBatching: false,
-  };
+/** What the last AI fill changed, so the banner can describe it and Undo can reverse it. */
+interface LastIntake {
+  previousLines: WorkloadLine[];
+  previousMeta: Record<string, IntakeLineMeta>;
+  added: number;
+  dropped: number;
 }
 
 export function WorkloadForm() {
   // Fixed id for the first line, so server and browser render the same HTML.
   const [lines, setLines] = useState<WorkloadLine[]>(() => [newLine("line-1")]);
   const [restored, setRestored] = useState(false);
-  // Which fields the AI estimated, per line. Kept in memory only: a reload means the user has seen them.
+  // Which fields the AI estimated, per line. Saved too: an estimate stays marked until the user edits it.
   const [meta, setMeta] = useState<Record<string, IntakeLineMeta>>({});
-  // Lines from before the AI filled the form, so the user can undo it.
-  const [undo, setUndo] = useState<WorkloadLine[] | null>(null);
+  const [lastIntake, setLastIntake] = useState<LastIntake | null>(null);
 
   // localStorage only exists in the browser, so read it after the first render.
   useEffect(() => {
     const saved = loadWorkload(window.localStorage);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time sync from an external store (localStorage) on mount
-    if (saved) setLines(saved);
+    if (saved) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time sync from an external store (localStorage) on mount
+      setLines(saved);
+      setMeta(loadIntakeMeta(window.localStorage, new Set(saved.map((l) => l.id))));
+    }
     setRestored(true);
   }, []);
 
   // Save on every change, but only after restoring, so defaults never overwrite saved data.
   useEffect(() => {
-    if (restored) saveWorkload(window.localStorage, lines);
-  }, [lines, restored]);
+    if (!restored) return;
+    saveWorkload(window.localStorage, lines);
+    // Drop labels of deleted lines before saving.
+    const ids = new Set(lines.map((l) => l.id));
+    saveIntakeMeta(window.localStorage, Object.fromEntries(Object.entries(meta).filter(([id]) => ids.has(id))));
+  }, [lines, meta, restored]);
 
   function update(id: string, patch: Partial<WorkloadLine>) {
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
@@ -69,26 +66,29 @@ export function WorkloadForm() {
   }
 
   function applyIntake(extracted: WorkloadLine[], extractedMeta: Record<string, IntakeLineMeta>) {
-    setUndo(lines);
-    setLines(extracted);
-    setMeta(extractedMeta);
+    const merged = mergeExtracted(lines, extracted);
+    setLastIntake({ previousLines: lines, previousMeta: meta, added: merged.added, dropped: merged.dropped });
+    setLines(merged.lines);
+    setMeta({ ...meta, ...extractedMeta });
   }
 
   function undoIntake() {
-    if (undo) setLines(undo);
-    setUndo(null);
-    setMeta({});
+    if (!lastIntake) return;
+    setLines(lastIntake.previousLines);
+    setMeta(lastIntake.previousMeta);
+    setLastIntake(null);
   }
 
   return (
     <div className="flex flex-col gap-6">
       <IntakeBox onExtracted={applyIntake} />
 
-      {undo && (
+      {lastIntake && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950">
           <p>
-            Filled in {lines.length} workload{lines.length === 1 ? "" : "s"} from your description. Check every field
-            marked <GuessBadge /> before calculating.
+            Added {lastIntake.added} workload{lastIntake.added === 1 ? "" : "s"} from your description
+            {lastIntake.dropped > 0 && ` (${lastIntake.dropped} more didn't fit: the limit is ${LIMITS.maxLines})`}.
+            Check every field marked <GuessBadge /> before calculating.
           </p>
           <button type="button" onClick={undoIntake} className="font-medium underline">
             Undo

@@ -34,6 +34,11 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/workload/storage.test.ts | restores exactly what was saved | Form state survives reloads |
 | tests/workload/storage.test.ts | restores unfinished lines too, so one incomplete line doesn't wipe the others | Drafts survive reloads (regression test for a bug found by hand) |
 | tests/workload/storage.test.ts | returns null for corrupt JSON or data that isn't shaped like a workload | Bad saved state falls back to defaults |
+| tests/workload/storage.test.ts | restores labels for lines that still exist and drops labels of deleted lines | "AI guess" labels survive reloads (bug found by hand) |
+| tests/workload/storage.test.ts | ignores corrupt or wrongly shaped saved labels | Bad saved labels are ignored |
+| tests/workload/merge.test.ts | keeps lines the user filled in and adds the extracted ones after them | AI intake adds to the form instead of replacing it |
+| tests/workload/merge.test.ts | replaces an untouched starter line instead of keeping it as an empty extra | No empty leftover form after intake |
+| tests/workload/merge.test.ts | stops at the line limit and reports how many didn't fit | 10-line limit respected |
 
 ## LLM output validation
 
