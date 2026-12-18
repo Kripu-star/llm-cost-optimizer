@@ -17,7 +17,7 @@ import { intakeJsonSchema } from "@/lib/intake/schema";
  * build time) and longer than INTAKE_LIMITS.timeoutMs, so our own timeout and
  * fallback message fire before the platform kills the request.
  */
-export const maxDuration = 60;
+export const maxDuration = 30;
 
 /**
  * POST /api/intake  { description: string }

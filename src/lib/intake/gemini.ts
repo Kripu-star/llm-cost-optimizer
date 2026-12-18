@@ -69,8 +69,9 @@ export async function callGemini(req: GeminiRequest): Promise<GeminiResult> {
         system_instruction: req.systemInstruction,
         input: req.input,
         store: false, // don't keep users' descriptions on Google's side
-        // "minimal" is rejected for gemini-4-hydrogen (400 invalid_request), so use the lowest it accepts.
-        generation_config: { max_output_tokens: req.maxOutputTokens, thinking_level: "low" },
+        // Extraction doesn't need reasoning. gemini-3.5-flash-lite accepts "minimal"
+        // (gemini-4-hydrogen rejected it with 400; see PROMPTS.md).
+        generation_config: { max_output_tokens: req.maxOutputTokens, thinking_level: "minimal" },
         response_format: { type: "text", mime_type: "application/json", schema: req.jsonSchema },
       }),
       signal: AbortSignal.timeout(req.timeoutMs),

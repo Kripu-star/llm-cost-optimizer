@@ -11,10 +11,10 @@ export const INTAKE_LIMITS = {
   maxOutputTokens: 3000,
   /**
    * Give up on the LLM after this long and fall back to the manual form.
-   * 15 s was too short: with thinking on, gemini-4-hydrogen timed out on the
-   * brief's two-workload example. Must stay below the route's maxDuration.
+   * gemini-3.5-flash-lite answered the brief's example in ~2.4 s, so 20 s is
+   * a wide margin. Must stay below the route's maxDuration.
    */
-  timeoutMs: 45_000,
+  timeoutMs: 20_000,
 } as const;
 
 /** Per-IP fixed windows. Every rule must pass. */
