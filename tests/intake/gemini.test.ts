@@ -38,6 +38,13 @@ describe("Gemini client", () => {
     mockFetch(async () => new Response("{}", { status: 429 }));
     expect(await callGemini(req)).toMatchObject({ ok: false, kind: "rate_limited" });
 
+    // The real error we got from Google when gemini-4-hydrogen was overloaded.
+    mockFetch(async () => Response.json(
+      { error: { code: "service_unavailable", message: "gemini-4-hydrogen is currently experiencing high demand" } },
+      { status: 503 },
+    ));
+    expect(await callGemini(req)).toMatchObject({ ok: false, kind: "unavailable", status: 503 });
+
     mockFetch(async () => Response.json({ error: { code: "invalid_request", message: "bad field" } }, { status: 400 }));
     expect(await callGemini(req)).toMatchObject({ ok: false, kind: "http_error", status: 400, detail: "invalid_request: bad field" });
 

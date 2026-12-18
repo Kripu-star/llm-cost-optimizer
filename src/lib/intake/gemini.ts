@@ -25,7 +25,7 @@ export type GeminiResult =
   | { ok: true; text: string; usage: LlmUsage }
   | {
       ok: false;
-      kind: "timeout" | "network" | "rate_limited" | "http_error" | "bad_response" | "incomplete";
+      kind: "timeout" | "network" | "rate_limited" | "unavailable" | "http_error" | "bad_response" | "incomplete";
       status?: number;
       /** Provider's own error text, for server logs only (never sent to the browser). */
       detail?: string;
@@ -84,7 +84,9 @@ export async function callGemini(req: GeminiRequest): Promise<GeminiResult> {
     // Error body per the docs: { "error": { "code": "...", "message": "..." } }
     const body = await res.json().catch(() => null);
     const detail = body?.error ? `${body.error.code ?? ""}: ${body.error.message ?? ""}`.slice(0, 500) : undefined;
-    return { ok: false, kind: res.status === 429 ? "rate_limited" : "http_error", status: res.status, detail };
+    // 429: our quota. 503: the model is overloaded ("high demand"). Both mean "busy, not your fault".
+    const kind = res.status === 429 ? "rate_limited" : res.status === 503 ? "unavailable" : "http_error";
+    return { ok: false, kind, status: res.status, detail };
   }
 
   const parsed = responseSchema.safeParse(await res.json().catch(() => null));

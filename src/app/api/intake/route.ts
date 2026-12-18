@@ -79,7 +79,9 @@ export async function POST(request: Request): Promise<Response> {
     const message =
       result.kind === "timeout"
         ? "The AI assistant took too long. Please fill in the form below."
-        : "The AI assistant couldn't read that description. Please fill in the form below.";
+        : result.kind === "rate_limited" || result.kind === "unavailable"
+          ? "The AI assistant is busy right now. Please fill in the form below, or try again in a few minutes."
+          : "The AI assistant couldn't read that description. Please fill in the form below.";
     return fallback(502, message);
   }
 
