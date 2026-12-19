@@ -167,7 +167,7 @@ function LeverChart({ totals, total }: { totals: LeverTotals; total: number }) {
                     <span className={`block h-4 rounded ${l.color}`} style={{ width: `${(v / max) * 100}%` }} />
                   </span>
                   <span className="w-36 shrink-0 text-right text-sm tabular-nums">
-                    {formatUsd(v)}/mo{total > 0.005 && ` · ${formatPercent(v / total)}`}
+                    {formatUsd(v)}/mo{total > 0.005 && ` · ${shareOfTotal(v, total)}`}
                   </span>
                 </span>
               </li>
@@ -177,6 +177,12 @@ function LeverChart({ totals, total }: { totals: LeverTotals; total: number }) {
       )}
     </section>
   );
+}
+
+/** A real but tiny saving shows as "<1%", not "0%", so it doesn't read as nothing. */
+function shareOfTotal(part: number, total: number): string {
+  const share = part / total;
+  return share > 0 && share < 0.005 ? "<1%" : formatPercent(share);
 }
 
 // ---------- One workload line ----------
