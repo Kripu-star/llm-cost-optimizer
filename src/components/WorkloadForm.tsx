@@ -1,14 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MODELS } from "@/lib/catalog/models";
+import { TIERS } from "@/lib/catalog/tiers";
+import { analyzeWorkload } from "@/lib/engine/analyze";
+import { DEFAULT_ASSUMPTIONS } from "@/lib/engine/assumptions";
 import { QUALITY_LABELS, TASK_LABELS } from "@/lib/engine/labels";
-import { PROVIDERS, QUALITY_REQUIREMENTS, TASK_TYPES, type WorkloadLine } from "@/lib/engine/types";
+import { PROVIDERS, QUALITY_REQUIREMENTS, TASK_TYPES, type Assumptions, type WorkloadLine } from "@/lib/engine/types";
 import type { IntakeLineMeta } from "@/lib/intake/parse";
-import { LIMITS, workloadLineSchema } from "@/lib/workload/schema";
+import { LIMITS, workloadLineSchema, workloadSchema } from "@/lib/workload/schema";
 import { mergeExtracted, newLine } from "@/lib/workload/merge";
-import { loadIntakeMeta, loadWorkload, saveIntakeMeta, saveWorkload } from "@/lib/workload/storage";
+import {
+  loadAssumptions,
+  loadIntakeMeta,
+  loadWorkload,
+  saveAssumptions,
+  saveIntakeMeta,
+  saveWorkload,
+} from "@/lib/workload/storage";
 import { IntakeBox } from "./IntakeBox";
+import { AssumptionsEditor } from "./results/AssumptionsEditor";
+import { Results } from "./results/Results";
+import { ShareReport } from "./results/ShareReport";
 
 const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = {
   openai: "OpenAI",
@@ -18,6 +31,14 @@ const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = {
   deepseek: "DeepSeek",
   open_weight: "Open-weight (hosted)",
 };
+
+const MODEL_IDS = new Set(MODELS.map((m) => m.id));
+const MODEL_NAMES = Object.fromEntries(MODELS.map((m) => [m.id, m.displayName]));
+
+/** Every line complete, in range, and on a model we have prices for. */
+function readyForEngine(lines: readonly WorkloadLine[]): boolean {
+  return workloadSchema.safeParse(lines).success && lines.every((l) => MODEL_IDS.has(l.modelId));
+}
 
 /** What the last AI fill changed, so the banner can describe it and Undo can reverse it. */
 interface LastIntake {
@@ -34,6 +55,11 @@ export function WorkloadForm() {
   // Which fields the AI estimated, per line. Saved too: an estimate stays marked until the user edits it.
   const [meta, setMeta] = useState<Record<string, IntakeLineMeta>>({});
   const [lastIntake, setLastIntake] = useState<LastIntake | null>(null);
+  const [assumptions, setAssumptions] = useState<Assumptions>(DEFAULT_ASSUMPTIONS);
+  // Costs are only shown after the user asks, so AI-filled fields get reviewed first (the brief's rule).
+  const [calculated, setCalculated] = useState(false);
+  const [calcError, setCalcError] = useState<string | null>(null);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
 
   // localStorage only exists in the browser, so read it after the first render.
   useEffect(() => {
@@ -43,6 +69,7 @@ export function WorkloadForm() {
       setLines(saved);
       setMeta(loadIntakeMeta(window.localStorage, new Set(saved.map((l) => l.id))));
     }
+    setAssumptions(loadAssumptions(window.localStorage));
     setRestored(true);
   }, []);
 
@@ -53,7 +80,26 @@ export function WorkloadForm() {
     // Drop labels of deleted lines before saving.
     const ids = new Set(lines.map((l) => l.id));
     saveIntakeMeta(window.localStorage, Object.fromEntries(Object.entries(meta).filter(([id]) => ids.has(id))));
-  }, [lines, meta, restored]);
+    saveAssumptions(window.localStorage, assumptions);
+  }, [lines, meta, assumptions, restored]);
+
+  // Pure and fast, so results simply follow every edit once they're shown.
+  const ready = readyForEngine(lines);
+  const result = useMemo(
+    () => (calculated && ready ? analyzeWorkload(lines, MODELS, TIERS, assumptions) : null),
+    [calculated, ready, lines, assumptions],
+  );
+
+  function calculate() {
+    if (!ready) {
+      setCalcError("Some fields need fixing first: look for the messages in red.");
+      return;
+    }
+    setCalcError(null);
+    setCalculated(true);
+    // Move focus to the results so keyboard and screen-reader users land there too.
+    requestAnimationFrame(() => resultsHeading.current?.focus());
+  }
 
   function update(id: string, patch: Partial<WorkloadLine>) {
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
@@ -70,6 +116,7 @@ export function WorkloadForm() {
     setLastIntake({ previousLines: lines, previousMeta: meta, added: merged.added, dropped: merged.dropped });
     setLines(merged.lines);
     setMeta({ ...meta, ...extractedMeta });
+    setCalculated(false); // review the AI's values before seeing costs
   }
 
   function undoIntake() {
@@ -124,6 +171,47 @@ export function WorkloadForm() {
           + Add another workload
         </button>
       </form>
+
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={calculate}
+          className="self-start rounded-md bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800"
+        >
+          {calculated ? "Recalculate" : "Calculate my savings"}
+        </button>
+        {calcError && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{calcError}</p>}
+      </div>
+
+      {calculated && (
+        <section aria-labelledby="results-heading" className="flex flex-col gap-6 border-t border-zinc-300 pt-8 dark:border-zinc-700">
+          <h2 id="results-heading" ref={resultsHeading} tabIndex={-1} className="scroll-mt-4 text-2xl font-semibold tracking-tight">
+            Your results
+          </h2>
+          {result ? (
+            <>
+              <Results
+                result={result}
+                workload={lines}
+                modelNames={MODEL_NAMES}
+                assumptions={assumptions}
+                bandAction={
+                  <ShareReport
+                    // New inputs = new component, so an old link is never shown for changed numbers.
+                    key={JSON.stringify([lines, assumptions])}
+                    workload={lines}
+                    assumptions={assumptions}
+                    source={lines.some((l) => meta[l.id]) ? "intake" : "manual"}
+                  />
+                }
+              />
+              <AssumptionsEditor value={assumptions} onChange={setAssumptions} />
+            </>
+          ) : (
+            <p role="status">Fix the fields marked in red above and your results will update.</p>
+          )}
+        </section>
+      )}
     </div>
   );
 }
