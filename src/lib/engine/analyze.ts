@@ -54,6 +54,12 @@ function minBy<T>(items: readonly T[], key: (item: T) => number): T | undefined 
  * and batch savings are only real on the model the user will actually run.
  * Because each step starts from the previous step's cost, the savings add up
  * exactly to baseline − optimized: nothing is counted twice.
+ *
+ * Choosing in step 1: options are compared on their cost AFTER steps 2–3,
+ * because that's what the user would pay. A model that is cheaper at list
+ * price can end up dearer than one with better cache or batch discounts.
+ * An option is only considered if it doesn't raise the list-price cost, so
+ * the model-change saving is never negative.
  */
 export function analyzeLine(
   line: WorkloadLine,
@@ -84,14 +90,19 @@ export function analyzeLine(
     return tier !== undefined && allowed.includes(tier);
   });
   const single = (m: ModelPrice): Allocation => [{ model: m, share: 1 }];
+  /** What the user would pay on this allocation once caching and batch are applied too. */
+  const finalCost = (alloc: Allocation) => applyPricingLevers(alloc, baseFlags, cost).afterBatch;
+  /** A model change may not raise the list-price cost (keeps every lever saving >= 0). */
+  const noDearer = (alloc: Allocation) => cost(alloc, baseFlags) <= baseline;
+  const candidates = eligible.filter((m) => noDearer(single(m)));
 
-  const downgradeModel = minBy(eligible, (m) => cost(single(m), baseFlags));
+  const downgradeModel = minBy(candidates, (m) => finalCost(single(m)));
   // Routing: "easy" requests go to the cheapest model rated for this task at
   // ANY tier, because easy requests don't need the user's quality bar.
   // The rest stays on the current model.
   const routeTarget = minBy(
     catalog.filter((m) => taskTiers[m.id] !== undefined),
-    (m) => cost(single(m), baseFlags),
+    (m) => finalCost(single(m)),
   );
   const r = assumptions.routingEasyShare;
 
@@ -102,25 +113,24 @@ export function analyzeLine(
     options.push({ kind: "downgrade", alloc: single(downgradeModel), target: downgradeModel });
   }
   if (routeTarget && routeTarget.id !== current.id && r > 0) {
-    options.push({
-      kind: "routing",
-      alloc: [{ model: current, share: 1 - r }, { model: routeTarget, share: r }],
-      target: routeTarget,
-    });
+    const alloc: Allocation = [{ model: current, share: 1 - r }, { model: routeTarget, share: r }];
+    if (noDearer(alloc)) options.push({ kind: "routing", alloc, target: routeTarget });
   }
   // "none" is first, so a change is only chosen if it is strictly cheaper.
-  const chosen = minBy(options, (o) => cost(o.alloc, baseFlags))!;
+  const chosen = minBy(options, (o) => finalCost(o.alloc))!;
   const afterModel = cost(chosen.alloc, baseFlags);
 
   // Steps 2 and 3: caching, then batch, on the chosen allocation.
   const { afterCache, afterBatch } = applyPricingLevers(chosen.alloc, baseFlags, cost);
 
-  // Top three eligible models, each with caching and batch applied, for the comparison table.
-  const alternatives = eligible
+  // Top three of the same candidates, each with caching and batch applied, for
+  // the comparison table. Same list and same cost as the choice above, so the
+  // table's cheapest row and the recommendation always agree.
+  const alternatives = candidates
     .map((m) => ({
       modelId: m.id,
       tier: taskTiers[m.id]!,
-      monthly: applyPricingLevers(single(m), baseFlags, cost).afterBatch,
+      monthly: finalCost(single(m)),
     }))
     .sort((a, b) => a.monthly - b.monthly)
     .slice(0, 3);

@@ -78,6 +78,24 @@ describe("analyzeLine", () => {
     expect(r.optimizedMonthly).toBeLessThanOrEqual(r.currentMonthly);
   });
 
+  it("recommends the cheapest model AFTER caching and batch, matching the comparison table", () => {
+    // LISTCHEAP is cheaper at list price but has no discounts; DISCOUNTED costs a bit
+    // more at list price but halves with batch. With everything batchable, DISCOUNTED wins.
+    const LISTCHEAP = { ...SMALL, id: "listcheap", inputPerM: 1, outputPerM: 4 };
+    const DISCOUNTED = { ...SMALL, id: "discounted", inputPerM: 1.2, outputPerM: 4.8, batchInputPerM: 0.6, batchOutputPerM: 2.4 };
+    const catalog = [BIG, LISTCHEAP, DISCOUNTED];
+    const tiers = { ...TIERS, chat: { big: 1, listcheap: 3, discounted: 3 } as const };
+    const r = analyzeLine(line({ quality: "cheapest", batchableShare: 1 }), catalog, tiers, noRouting);
+
+    expect(r.recommendedModelId).toBe("discounted");
+    expect(r.alternatives[0]!.modelId).toBe("discounted");
+    expect(r.optimizedMonthly).toBeCloseTo(r.alternatives[0]!.monthly, 10);
+    // Still no double-counting, and every lever saving is non-negative.
+    const s = r.savings;
+    expect(s.modelChange + s.caching + s.batch).toBeCloseTo(r.currentMonthly - r.optimizedMonthly, 10);
+    expect(Math.min(s.modelChange, s.caching, s.batch)).toBeGreaterThanOrEqual(0);
+  });
+
   it("throws on a model that isn't in the catalog", () => {
     expect(() => analyzeLine(line({ modelId: "nope" }), CATALOG, TIERS, noRouting)).toThrow("Unknown model");
   });
