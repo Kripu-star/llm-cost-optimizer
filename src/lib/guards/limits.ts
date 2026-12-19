@@ -23,7 +23,15 @@ export const RATE_LIMITS = {
     { name: "minute", limit: 5, windowSeconds: 60 },
     { name: "day", limit: 20, windowSeconds: 86_400 },
   ],
+  /** Saving a report writes one database row; no LLM cost, but stops table-filling. */
+  reports: [
+    { name: "minute", limit: 5, windowSeconds: 60 },
+    { name: "day", limit: 50, windowSeconds: 86_400 },
+  ],
 } as const;
+
+/** Largest accepted body for POST /api/reports. 10 full lines of JSON are ~4 KB. */
+export const MAX_REPORT_BODY_BYTES = 20_000;
 
 /** The brief's hard limit. The configured cap may be lower, never higher. */
 export const MAX_DAILY_CAP_USD = 5;

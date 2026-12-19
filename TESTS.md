@@ -20,8 +20,22 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/engine/analyze.test.ts | applies batch pricing to the batchable share only | Batch lever in the pipeline |
 | tests/engine/analyze.test.ts | routes the assumed easy share to a small model when the user must stay frontier | Routing lever and its split |
 | tests/engine/analyze.test.ts | never reports a negative saving when caching would cost more | Cache-write premium with low hit rate |
+| tests/engine/analyze.test.ts | recommends the cheapest model AFTER caching and batch, matching the comparison table | Choice uses the cost the user would really pay (regression test for a bug found in a sanity check with real prices) |
 | tests/engine/analyze.test.ts | throws on a model that isn't in the catalog | Unknown model input |
 | tests/engine/analyze.test.ts | adds up lines, annualises savings and adds Meterline's discount separately | Report totals; 20% Meterline discount kept apart |
+
+## Results and saved reports
+
+| File | Test | What it covers |
+|---|---|---|
+| tests/report/report.test.ts | is 'large' (offer Meterline) only above $1,000/month saved | Meterline call-out threshold |
+| tests/report/report.test.ts | is 'small' (say so honestly) below $50/month saved, including no saving at all | Honest "already efficient" state |
+| tests/report/report.test.ts | splits model-change savings into downgrade vs routing and adds up to the total saving | Lever chart totals; no double-counting across lines |
+| tests/report/report.test.ts | re-runs the engine on the inputs and records names and the oldest price date | Saved reports use server-side numbers, not the browser's |
+| tests/report/report.test.ts | refuses a workload that names a model not in the catalog | Bad input to the save endpoint |
+| tests/report/report.test.ts | makes 10-character alphanumeric slugs that differ each time | Public report URLs |
+| tests/report/report.test.ts | skips biased bytes (248-255) instead of folding them into the alphabet | Slugs are uniformly random |
+| tests/report/report.test.ts | accepts the defaults and rejects shares outside 0–100% | Assumption validation |
 
 ## Data and persistence
 
@@ -30,6 +44,8 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/catalog/integrity.test.ts | every model has an https source URL and a YYYY-MM-DD checked date | Every price traces to a dated source |
 | tests/catalog/integrity.test.ts | model ids are unique | No duplicate catalog entries |
 | tests/catalog/integrity.test.ts | prices are positive finite numbers | No zero/negative/NaN prices |
+| tests/catalog/integrity.test.ts | every source URL is listed in PRICING_SOURCES.md | Code and the sources doc can't drift apart |
+| tests/catalog/integrity.test.ts | discounted prices are never above the normal price | Catches a cache/batch price typed into the wrong field |
 | tests/catalog/integrity.test.ts | every tiered model exists in the price catalog, for all six task types | No tier placement without a price |
 | tests/workload/storage.test.ts | restores exactly what was saved | Form state survives reloads |
 | tests/workload/storage.test.ts | restores unfinished lines too, so one incomplete line doesn't wipe the others | Drafts survive reloads (regression test for a bug found by hand) |
@@ -65,4 +81,4 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/guards/guards.test.ts | turns the AI intake off when a price or the cap is missing, instead of guessing | Fails closed on missing config |
 | tests/guards/guards.test.ts | never allows a daily cap above the brief's $5 | Cap clamped in code |
 
-The rate-limit and spend-cap SQL functions (`supabase/migrations/`) were tested by hand against a local Postgres 16: the cap refuses a reservation that would exceed it and allows one exactly at it, the rate limit blocks the call over the limit, and the public `anon` role can't call either function.
+The rate-limit and spend-cap SQL functions (`supabase/migrations/`) were tested by hand against a local Postgres 16: the cap refuses a reservation that would exceed it and allows one exactly at it, the rate limit blocks the call over the limit, and the public `anon` role can't call either function. The 2026-12-19 migration (report snapshot columns) was run on the same local Postgres: it applies cleanly, and an insert without the new columns is refused.
