@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MODELS } from "@/lib/catalog/models";
 import { TIERS } from "@/lib/catalog/tiers";
@@ -25,6 +27,23 @@ describe("catalog integrity", () => {
         if (p === undefined) continue; // missing = lever not offered, which is allowed
         expect(Number.isFinite(p) && p > 0, m.id).toBe(true);
       }
+    }
+  });
+
+  it("every source URL is listed in PRICING_SOURCES.md", () => {
+    const doc = readFileSync(join(process.cwd(), "PRICING_SOURCES.md"), "utf8");
+    for (const m of MODELS) {
+      expect(doc.includes(m.sourceUrl.split("#")[0]), m.id).toBe(true);
+    }
+  });
+
+  it("discounted prices are never above the normal price", () => {
+    for (const m of MODELS) {
+      if (m.cacheReadPerM !== undefined) expect(m.cacheReadPerM, m.id).toBeLessThan(m.inputPerM);
+      if (m.batchInputPerM !== undefined) expect(m.batchInputPerM, m.id).toBeLessThan(m.inputPerM);
+      if (m.batchOutputPerM !== undefined) expect(m.batchOutputPerM, m.id).toBeLessThan(m.outputPerM);
+      // Batch is all-or-nothing: both prices or neither.
+      expect(m.batchInputPerM === undefined, m.id).toBe(m.batchOutputPerM === undefined);
     }
   });
 
