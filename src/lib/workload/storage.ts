@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { WorkloadLine } from "@/lib/engine/types";
+import { DEFAULT_ASSUMPTIONS, assumptionsSchema } from "@/lib/engine/assumptions";
+import type { Assumptions, WorkloadLine } from "@/lib/engine/types";
 import type { IntakeLineMeta } from "@/lib/intake/parse";
 import { INFERABLE_FIELDS } from "@/lib/intake/schema";
 import { draftWorkloadSchema } from "./schema";
@@ -58,4 +59,24 @@ export function loadIntakeMeta(
 
 export function saveIntakeMeta(storage: Pick<Storage, "setItem">, meta: Record<string, IntakeLineMeta>): void {
   storage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
+}
+
+// ---------- Results-page assumptions (routing share, cache hit rate) ----------
+
+export const ASSUMPTIONS_STORAGE_KEY = "assumptions:v1";
+
+/** Saved assumptions, or the defaults if nothing valid is saved. */
+export function loadAssumptions(storage: Pick<Storage, "getItem">): Assumptions {
+  const raw = storage.getItem(ASSUMPTIONS_STORAGE_KEY);
+  if (raw === null) return DEFAULT_ASSUMPTIONS;
+  try {
+    const parsed = assumptionsSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : DEFAULT_ASSUMPTIONS;
+  } catch {
+    return DEFAULT_ASSUMPTIONS;
+  }
+}
+
+export function saveAssumptions(storage: Pick<Storage, "setItem">, assumptions: Assumptions): void {
+  storage.setItem(ASSUMPTIONS_STORAGE_KEY, JSON.stringify(assumptions));
 }

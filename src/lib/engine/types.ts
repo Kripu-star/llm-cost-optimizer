@@ -119,7 +119,7 @@ export interface LineResult {
   lineId: string;
   currentModelId: string;
   recommendedModelId: string;
-  /** Baseline: list price on the current model, no caching, no batch. */
+  /** Baseline: list price on the current model, with only the discounts the user already uses. */
   currentMonthly: number;
   /** After all self-serve levers. */
   optimizedMonthly: number;
