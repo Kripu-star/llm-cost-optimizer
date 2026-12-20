@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,9 +13,15 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const description = "See what your LLM workload costs today and which cheaper models and pricing levers would cut it.";
+
 export const metadata: Metadata = {
-  title: "LLM Cost Optimizer",
-  description: "See what your LLM workload costs today and which cheaper models and pricing levers would cut it.",
+  // Makes the generated share-image URLs absolute, which social sites require.
+  metadataBase: new URL(SITE_URL),
+  title: SITE_NAME,
+  description,
+  openGraph: { type: "website", siteName: SITE_NAME, title: SITE_NAME, description },
+  twitter: { card: "summary_large_image", title: SITE_NAME, description },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

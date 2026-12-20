@@ -3,13 +3,35 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Results } from "@/components/results/Results";
+import { formatUsd } from "@/lib/report/format";
 import { getSavedReport } from "@/lib/report/load";
+import { savingsBand } from "@/lib/report/summary";
 
-// The real title and Open Graph image come on Day 5 (generateMetadata + OG route).
-export const metadata: Metadata = {
-  title: "Shared LLM cost report · LLM Cost Optimizer",
-  description: "What this LLM workload costs today, and which cheaper models and pricing levers would cut it.",
-};
+/**
+ * Title and description carry the savings figure, so a shared link reads well
+ * in chat apps that show text only. The image comes from opengraph-image.tsx.
+ * Uses the same cached loader as the page.
+ */
+export async function generateMetadata(props: PageProps<"/r/[slug]">): Promise<Metadata> {
+  const { slug } = await props.params;
+  const report = await getSavedReport(slug);
+  if (!report) return { title: "Report not found · LLM Cost Optimizer", robots: { index: false } };
+
+  const r = report.result;
+  const title =
+    savingsBand(r) === "small"
+      ? "This LLM setup is already efficient · LLM Cost Optimizer"
+      : `Save ${formatUsd(r.annualSavings)} a year on LLM APIs · LLM Cost Optimizer`;
+  const description = `${formatUsd(r.currentMonthly)}/month today, ${formatUsd(r.optimizedMonthly)}/month optimised. See which cheaper models and pricing levers get there.`;
+  return {
+    title,
+    description,
+    openGraph: { type: "article", title, description, url: `/r/${slug}` },
+    twitter: { card: "summary_large_image", title, description },
+    // Shared reports are for the people they're shared with, not search results.
+    robots: { index: false },
+  };
+}
 
 /**
  * Public, read-only view of a saved report. Shows models, volumes and
