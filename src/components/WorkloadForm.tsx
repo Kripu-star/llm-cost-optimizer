@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MODELS } from "@/lib/catalog/models";
 import { TIERS } from "@/lib/catalog/tiers";
 import { analyzeWorkload } from "@/lib/engine/analyze";
+import { savingsBand } from "@/lib/report/summary";
 import { DEFAULT_ASSUMPTIONS } from "@/lib/engine/assumptions";
 import { QUALITY_LABELS, TASK_LABELS } from "@/lib/engine/labels";
 import { PROVIDERS, QUALITY_REQUIREMENTS, TASK_TYPES, type Assumptions, type WorkloadLine } from "@/lib/engine/types";
@@ -21,6 +22,7 @@ import {
 import { IntakeBox } from "./IntakeBox";
 import { AssumptionsEditor } from "./results/AssumptionsEditor";
 import { Results } from "./results/Results";
+import { LeadForm } from "./results/LeadForm";
 import { ShareReport } from "./results/ShareReport";
 
 const PROVIDER_LABELS: Record<(typeof PROVIDERS)[number], string> = {
@@ -89,6 +91,9 @@ export function WorkloadForm() {
     () => (calculated && ready ? analyzeWorkload(lines, MODELS, TIERS, assumptions) : null),
     [calculated, ready, lines, assumptions],
   );
+
+  const inputsKey = JSON.stringify([lines, assumptions]);
+  const source = lines.some((l) => meta[l.id]) ? "intake" : "manual";
 
   function calculate() {
     if (!ready) {
@@ -196,13 +201,12 @@ export function WorkloadForm() {
                 modelNames={MODEL_NAMES}
                 assumptions={assumptions}
                 bandAction={
-                  <ShareReport
-                    // New inputs = new component, so an old link is never shown for changed numbers.
-                    key={JSON.stringify([lines, assumptions])}
-                    workload={lines}
-                    assumptions={assumptions}
-                    source={lines.some((l) => meta[l.id]) ? "intake" : "manual"}
-                  />
+                  // New inputs = new components (via key), so an old link or "sent" message
+                  // is never shown for numbers the user has since changed.
+                  <div key={inputsKey} className="flex flex-col gap-6">
+                    <LeadForm band={savingsBand(result)} workload={lines} assumptions={assumptions} source={source} />
+                    <ShareReport workload={lines} assumptions={assumptions} source={source} />
+                  </div>
                 }
               />
               <AssumptionsEditor value={assumptions} onChange={setAssumptions} />
