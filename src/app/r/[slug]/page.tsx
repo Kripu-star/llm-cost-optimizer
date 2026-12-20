@@ -69,6 +69,8 @@ async function SharedReport({ params }: Pick<PageProps<"/r/[slug]">, "params">) 
         </p>
       </header>
 
+      {/* Keeps heading levels in order (h1 → h2 → h3) for screen-reader navigation. */}
+      <h2 className="sr-only">Results</h2>
       <Results
         result={report.result}
         workload={report.workload}

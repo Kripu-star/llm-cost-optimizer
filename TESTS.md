@@ -37,6 +37,19 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/report/report.test.ts | skips biased bytes (248-255) instead of folding them into the alphabet | Slugs are uniformly random |
 | tests/report/report.test.ts | accepts the defaults and rejects shares outside 0–100% | Assumption validation |
 
+## Lead capture and email
+
+| File | Test | What it covers |
+|---|---|---|
+| tests/leads/leads.test.ts | accepts an email alone and turns empty optional fields into null | Only email is required; blanks stored as "not given" |
+| tests/leads/leads.test.ts | rejects a bad email, an unknown spend band and over-long fields | Lead form validation on the server |
+| tests/leads/leads.test.ts | leads with the annual saving and links to the report | Transactional email content |
+| tests/leads/leads.test.ts | is honest when there is little to save, and mentions the call only if asked | Email matches the results page's honesty rule |
+| tests/leads/leads.test.ts | uses real engine output without crashing | Email builder works on engine results |
+| tests/leads/leads.test.ts | escapes HTML special characters | Safe HTML email |
+| tests/leads/leads.test.ts | posts to Resend with the key in the header and an idempotency key | Email API call shape; no duplicate sends on retry |
+| tests/leads/leads.test.ts | reports a rejected send and a network failure instead of throwing | A failed email never loses the lead |
+
 ## Data and persistence
 
 | File | Test | What it covers |
@@ -81,4 +94,4 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/guards/guards.test.ts | turns the AI intake off when a price or the cap is missing, instead of guessing | Fails closed on missing config |
 | tests/guards/guards.test.ts | never allows a daily cap above the brief's $5 | Cap clamped in code |
 
-The rate-limit and spend-cap SQL functions (`supabase/migrations/`) were tested by hand against a local Postgres 16: the cap refuses a reservation that would exceed it and allows one exactly at it, the rate limit blocks the call over the limit, and the public `anon` role can't call either function. The 2026-12-19 migration (report snapshot columns) was run on the same local Postgres: it applies cleanly, and an insert without the new columns is refused.
+The rate-limit and spend-cap SQL functions (`supabase/migrations/`) were tested by hand against a local Postgres 16: the cap refuses a reservation that would exceed it and allows one exactly at it, the rate limit blocks the call over the limit, and the public `anon` role can't call either function. The lead endpoint was also tested by hand against the real database (bad email → 400, honeypot → fake success with nothing stored, valid lead → report and lead rows saved, email and company absent from the public page), and the generated share image was checked visually. The 2026-12-19 migration (report snapshot columns) was run on the same local Postgres: it applies cleanly, and an insert without the new columns is refused.
