@@ -4,11 +4,9 @@ import { db } from "@/lib/db/supabase";
 import { clientIp, hashIp } from "@/lib/guards/clientIp";
 import { MAX_REPORT_BODY_BYTES, RATE_LIMITS } from "@/lib/guards/limits";
 import { checkRateLimit } from "@/lib/guards/rateLimit";
-import { buildSnapshot, newSlug } from "@/lib/report/build";
+import { buildSnapshot } from "@/lib/report/build";
+import { insertReport } from "@/lib/report/save";
 import { saveReportRequestSchema } from "@/lib/report/schema";
-
-/** Postgres error code for a unique-constraint violation. */
-const UNIQUE_VIOLATION = "23505";
 
 /**
  * POST /api/reports  { workload, assumptions, source }  ->  201 { slug }
@@ -50,32 +48,8 @@ export async function POST(request: Request): Promise<Response> {
   const snap = buildSnapshot(workload, assumptions, MODELS, TIERS);
   if (!snap) return fail(400, "One of the models isn't in our price list any more. Please pick it again.");
 
-  // 4. Insert. A slug clash is astronomically unlikely, but retry once anyway.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const slug = newSlug();
-    const { error } = await client.from("reports").insert({
-      slug,
-      workload: snap.workload,
-      assumptions: snap.assumptions,
-      result: snap.result,
-      model_names: snap.modelNames,
-      current_monthly: round2(snap.result.currentMonthly),
-      optimized_monthly: round2(snap.result.optimizedMonthly),
-      annual_savings: round2(snap.result.annualSavings),
-      engine_version: snap.engineVersion,
-      catalog_checked_on: snap.catalogCheckedOn,
-      source,
-    });
-    if (!error) return Response.json({ slug }, { status: 201 });
-    if (error.code !== UNIQUE_VIOLATION) {
-      console.error("report insert failed", { code: error.code, message: error.message });
-      break;
-    }
-  }
-  return fail(500, "Couldn't save the report. Please try again.");
-}
-
-/** Columns are numeric(14,2); round here so the stored value is what we mean, not Postgres's rounding. */
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  // 4. Insert.
+  const saved = await insertReport(client, snap, source);
+  if (!saved) return fail(500, "Couldn't save the report. Please try again.");
+  return Response.json({ slug: saved.slug }, { status: 201 });
 }

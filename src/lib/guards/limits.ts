@@ -30,7 +30,13 @@ export const RATE_LIMITS = {
   ],
 } as const;
 
-/** Largest accepted body for POST /api/reports. 10 full lines of JSON are ~4 KB. */
+/** Per-IP limits for the email form: stricter, because each lead can send an email. */
+export const LEAD_RATE_LIMITS = [
+  { name: "minute", limit: 3, windowSeconds: 60 },
+  { name: "day", limit: 10, windowSeconds: 86_400 },
+] as const;
+
+/** Largest accepted body for POST /api/reports and /api/leads. 10 full lines of JSON are ~4 KB. */
 export const MAX_REPORT_BODY_BYTES = 20_000;
 
 /** The brief's hard limit. The configured cap may be lower, never higher. */
