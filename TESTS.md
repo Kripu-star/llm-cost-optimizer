@@ -60,6 +60,11 @@ Engine tests use **made-up round prices** (`tests/engine/fixtures.ts`), not the 
 | tests/catalog/integrity.test.ts | every source URL is listed in PRICING_SOURCES.md | Code and the sources doc can't drift apart |
 | tests/catalog/integrity.test.ts | discounted prices are never above the normal price | Catches a cache/batch price typed into the wrong field |
 | tests/catalog/integrity.test.ts | every tiered model exists in the price catalog, for all six task types | No tier placement without a price |
+| tests/catalog/integrity.test.ts | follows the MODEL_TIERS.md rules: every model is placed somewhere, and only OpenAI, Anthropic and Google models are tier 1 | The cautious cap on other providers can't be undone by accident (checked it fails if Mistral Large 4 is set to tier 1) |
+| tests/catalog/integrity.test.ts | every catalog model has a leaderboard entry (a score or an explicit null), and the leaderboard is cited in MODEL_TIERS.md | A new model can't skip the leaderboard check, and the code and doc can't drift apart |
+| tests/catalog/integrity.test.ts | scoreTier bands are measured from the best score, and no score means tier 3 | The 10/20-point bands, including the exact edges |
+| tests/catalog/integrity.test.ts | takes the lower of the two tiers and never adds a model the provider didn't list | "Both must agree": the leaderboard can only move a model down |
+| tests/catalog/integrity.test.ts | a model never ends up above its provider tier in the shipped table | Same rule, checked on the real table |
 | tests/workload/storage.test.ts | restores exactly what was saved | Form state survives reloads |
 | tests/workload/storage.test.ts | restores unfinished lines too, so one incomplete line doesn't wipe the others | Drafts survive reloads (regression test for a bug found by hand) |
 | tests/workload/storage.test.ts | returns null for corrupt JSON or data that isn't shaped like a workload | Bad saved state falls back to defaults |
