@@ -49,6 +49,17 @@ Day off: still write the entry, Hours worked: 0 and a one-line reason. -->
 
 **Tomorrow:** Results page: headline numbers, per-line breakdown with a reason, top-3 comparison, lever chart, the over-$1k and under-$50 states. Save reports to Supabase and give each one a public /r/<id> page. Fill in the model catalog, PRICING_SOURCES.md and MODEL_TIERS.md, because the engine needs real prices. Customer conversations.
 
+## Day 4 — 2026-12-19
+**Hours worked:** 3
+
+**Shipped today:** The price catalog: 20 models from OpenAI, Anthropic, Google, Mistral, DeepSeek and Together, each with input, output, cache and batch prices copied from the provider's official pricing page and dated, plus PRICING_SOURCES.md with the judgment calls (standard tier only, DeepSeek at peak prices, Mistral batch prices computed from the documented 50%). Two new integrity tests: every price's source URL must appear in PRICING_SOURCES.md, and a discounted price can never be above the normal price. The results page: three headline numbers, a chart of where the savings come from, one card per workload line with the recommended model, the reason and the top three alternatives, and a "how we calculated this" section. The routing share (30%) and cache hit rate (70%) are shown and editable, and survive a reload. The page also says honestly when the saving is under $50/month and points out Meterline when it is over $1,000/month. Reports are saved only when you click Share, then served at a public /r/<id> link (10 random characters) that shows the saved numbers and the price date. Wrote up my first customer conversation.
+
+**Learned:** From the customer conversation: a cheaper model that needs 3–4 retries isn't actually cheaper, and he would test every scenario himself before switching, so the results should say "worth testing", show their assumptions and not promise a number. My tool doesn't model retries yet; that goes in the README as a known limitation. From the price pages: every provider structures discounts differently (OpenAI charges for cache writes, Together's batch discount only covers audio models, DeepSeek has peak and off-peak prices), so the catalog has to say exactly which price was used. For short random IDs, taking random bytes modulo 62 slightly favours some characters; rejection sampling keeps every character equally likely.
+
+**Stuck on:** Checking the results with real prices, I found the tool recommending Mistral 5 Nano ($9.90/month) while its own comparison table showed GPT-6 Luna cheaper ($8.28). The model was being chosen on list price, but the table included caching and batch discounts. Fixed by choosing on the final cost after all discounts, and added a regression test that I watched fail before the fix. The chart showed "Batch API 0%" for a tiny but real saving; it now shows "<1%". Saving a report failed until I ran the new database migration in Supabase.
+
+**Tomorrow:** Email form under the results (with a Meterline call option for big savings), sending the report by email, share images for /r/ links, Lighthouse check. Fill in the model quality tiers so the tool can recommend switches.
+
 ## Day 5 — 2026-12-20
 **Hours worked:** 4
 
