@@ -2,7 +2,7 @@
 
 A free web app that tells an engineer or founder what their LLM API workload costs today and how much less it could cost: a cheaper model that still meets their quality bar, prompt caching, batch pricing and routing, each with the dollar amount it saves. It's for small teams who picked a model at launch and never revisited it. Results get a shareable public link, and teams with big savings are offered a call with Meterline (a fictional company that sells discounted committed LLM capacity).
 
-**Live:** https://llm-cost-optimizer-jade.vercel.app · **Demo video:** _add link_
+**Live:** https://llm-cost-optimizer-jade.vercel.app · **Demo video:** https://youtu.be/S9m0kyHVd9A
 
 Lighthouse mobile (PageSpeed Insights, 2026-12-21): Performance 100 · Accessibility 100 · Best Practices 100 · SEO 100.
 
@@ -86,6 +86,8 @@ If the AI variables are missing, the text box says the assistant is off and the 
 
 8. **Email is best effort.** If Resend fails or isn't set up, the lead is still saved and the page shows the link, so nobody loses their report. The "talk to Meterline" box starts unticked, so a sales call is a real opt-in.
 
+9. **The form opens with one example workload already filled in.** Someone who skips the AI box can press Calculate straight away, see how the results work, and then change the numbers to their own. If the example is still untouched, **Fill the form for me** replaces it with what the AI found; once you edit it, it's kept, so nothing you typed is ever thrown away. If a workload has no model (for example, the AI found none in your text), the model box reads "Choose a model…" and the form won't calculate until you pick one. *Trade-off:* someone could calculate on the example numbers without noticing they aren't theirs. Empty fields would prevent that, but every field would then have to be filled before anything works, so I kept the example.
+
 ## Known limitations
 
 - **Retries and quality loss aren't modelled.** A cheaper model that needs retries may cost more than it looks. The results present a switch as worth *testing*, not a promise. (This came from a customer conversation; see [CUSTOMER_CONVERSATIONS.md](CUSTOMER_CONVERSATIONS.md).)
@@ -100,5 +102,5 @@ If the AI variables are missing, the text box says the assistant is off and the 
 | [PRICING_SOURCES.md](PRICING_SOURCES.md) · [MODEL_TIERS.md](MODEL_TIERS.md) | Every price and tier placement, with its source |
 | [PROMPTS.md](PROMPTS.md) | The intake prompt, output schema, and what didn't work |
 | [TESTS.md](TESTS.md) | Every automated test and how to run it |
-| [BUILD_LOG.md](BUILD_LOG.md) · [RETRO.md](RETRO.md) | Daily log and retrospective |
+| [BUILD_LOG.md](BUILD_LOG.md) · [DEVLOG.md](DEVLOG.md) · [RETRO.md](RETRO.md) | Daily log (DEVLOG points to it, with commits per day) and retrospective |
 | [GTM.md](GTM.md) · [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md) · [CUSTOMER_CONVERSATIONS.md](CUSTOMER_CONVERSATIONS.md) · [LANDING_COPY.md](LANDING_COPY.md) · [METRICS.md](METRICS.md) | Go-to-market and business |
