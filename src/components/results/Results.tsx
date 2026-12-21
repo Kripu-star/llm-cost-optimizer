@@ -35,6 +35,10 @@ export function Results({ result, workload, modelNames, assumptions, bandAction 
       <LeverChart totals={leverTotals(result)} total={monthlySavings(result)} />
       <section aria-labelledby="per-line-heading" className="flex flex-col gap-4">
         <h3 id="per-line-heading" className="text-lg font-semibold">Workload by workload</h3>
+        <p className="text-sm text-zinc-700 dark:text-zinc-300">
+          Treat a model switch as worth testing, not a promise: run a sample of your own prompts on it first. These
+          numbers don&rsquo;t include retries or any drop in answer quality.
+        </p>
         {result.lines.map((r, i) => {
           const line = workload.find((l) => l.id === r.lineId);
           return line ? (
@@ -305,7 +309,7 @@ function Method({ assumptions }: { assumptions: Assumptions }) {
           price). Meterline&rsquo;s committed capacity is assumed to be a flat {formatPercent(METERLINE_DISCOUNT)} off list
           price and is shown separately, not added to the savings above.
         </p>
-        <p>Prices come from each provider&rsquo;s official pricing page. Quality tiers come from public benchmarks.</p>
+        <p>Prices come from each provider&rsquo;s official pricing page. A model counts as good enough for a task only when its provider&rsquo;s own description and an independent leaderboard (Artificial Analysis) agree.</p>
       </div>
     </details>
   );
