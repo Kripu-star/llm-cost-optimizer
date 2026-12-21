@@ -266,6 +266,8 @@ function LineEditor({ line, index, canRemove, meta, onChange, onRemove }: LineEd
           aria-describedby={errors.modelId ? fieldId("model-error") : undefined}
           onChange={(e) => onChange({ modelId: e.target.value })}
           className="rounded-md border border-zinc-400 bg-background text-foreground px-3 py-2">
+          {/* Shown when no model is set (e.g. the AI intake found none), so the browser doesn't display the first model as if it were chosen. */}
+          <option value="" disabled>Choose a model…</option>
           {PROVIDERS.map((p) => {
             const models = MODELS.filter((m) => m.provider === p);
             if (models.length === 0) return null;
