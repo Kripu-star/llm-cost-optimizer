@@ -103,4 +103,4 @@ If the AI variables are missing, the text box says the assistant is off and the 
 | [PROMPTS.md](PROMPTS.md) | The intake prompt, output schema, and what didn't work |
 | [TESTS.md](TESTS.md) | Every automated test and how to run it |
 | [BUILD_LOG.md](BUILD_LOG.md) · [DEVLOG.md](DEVLOG.md) · [RETRO.md](RETRO.md) | Daily log (DEVLOG points to it, with commits per day) and retrospective |
-| [GTM.md](GTM.md) · [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md) · [CUSTOMER_CONVERSATIONS.md](CUSTOMER_CONVERSATIONS.md) · [LANDING_COPY.md](LANDING_COPY.md) · [METRICS.md](METRICS.md) | Go-to-market and business |
+| [GTM.md](GTM.md) · [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md) · [CUSTOMER_CONVERSATIONS.md](CUSTOMER_CONVERSATIONS.md) ([USER_INTERVIEWS.md](USER_INTERVIEWS.md) points to it) · [LANDING_COPY.md](LANDING_COPY.md) · [METRICS.md](METRICS.md) | Go-to-market and business |
